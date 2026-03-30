@@ -72,43 +72,44 @@ static struct option long_options[] =
   {"precision",          required_argument, nullptr, 0 },  /*  42 */
   {"outgroup",           required_argument, nullptr, 0 },  /*  43 */
 
-  {"bs-cutoff",          required_argument, nullptr, 0 },  /*  44 */
-  {"bsconverge",         no_argument,       nullptr, 0 },  /*  45 */
-  {"extra",              required_argument, nullptr, 0 },  /*  46 */
-  {"bs-metric",          required_argument, nullptr, 0 },  /*  47 */
+  {"bs-cutoff",          required_argument, 0, 0 },  /*  44 */
+  {"bsconverge",         no_argument,       0, 0 },  /*  45 */
+  {"extra",              required_argument, 0, 0 },  /*  46 */
+  {"bs-metric",          required_argument, 0, 0 },  /*  47 */
+  {"bayesian",           required_argument, 0, 0 },  /*  48 */
 
-  {"search1",            no_argument,       nullptr, 0 },  /*  48 */
-  {"bsmsa",              no_argument,       nullptr, 0 },  /*  49 */
-  {"rfdist",             optional_argument, nullptr, 0 },  /*  50 */
-  {"rf",                 optional_argument, nullptr, 0 },  /*  51 */
-  {"consense",           optional_argument, nullptr, 0 },  /*  52 */
-  {"ancestral",          optional_argument, nullptr, 0 },  /*  53 */
+  {"search1",            no_argument, 0, 0 },        /*  49 */
+  {"bsmsa",              no_argument, 0, 0 },        /*  50 */
+  {"rfdist",             optional_argument, 0, 0 },  /*  51 */
+  {"rf",                 optional_argument, 0, 0 },  /*  52 */
+  {"consense",           optional_argument, 0, 0 },  /*  53 */
+  {"ancestral",          optional_argument, 0, 0 },  /*  54 */
 
-  {"workers",            required_argument, nullptr, 0 },  /*  54 */
-  {"sitelh",             no_argument,       nullptr, 0 },  /*  55 */
-  {"site-weights",       required_argument, nullptr, 0 },  /*  56 */
-  {"bs-write-msa",       no_argument,       nullptr, 0 },  /*  57 */
-  {"lh-epsilon-triplet", required_argument, nullptr, 0 },  /*  58 */
-  {"adaptive",           optional_argument, nullptr, 0 },  /*  59 */
-  {"pythia-trees",       required_argument, nullptr, 0 },  /*  60 */
-  {"nni-tolerance",      required_argument, nullptr, 0 },  /*  61 */
-  {"nni-epsilon",        required_argument, nullptr, 0 },  /*  62 */
-  {"pythia",             optional_argument, nullptr, 0 },  /*  63 */
-  {"pt",                 optional_argument, nullptr, 0 },  /*  64 */
-  {"sh",                 optional_argument, nullptr, 0 },  /*  65 */
-  {"sh-reps",            required_argument, nullptr, 0 },  /*  66 */
-  {"sh-epsilon",         required_argument, nullptr, 0 },  /*  67 */
-  {"opt-topology",       required_argument, nullptr, 0 },  /*  68 */
-  {"stop-rule",          required_argument, nullptr, 0 },  /*  69 */
-  {"ebg",                no_argument,       nullptr, 0 },  /*  70 */
-  {"fast",               no_argument,       nullptr, 0 },  /*  71 */
-  {"allfast",            no_argument,       nullptr, 0 },  /*  72 */
-  {"opt-freerate",       required_argument, nullptr, 0 },  /*  73 */
-  {"gcf",                optional_argument, nullptr, 0 },  /*  74 */
-  {"modeltest",          optional_argument, nullptr, 0 },  /*  75 */
-  {"moose",              optional_argument, nullptr, 0 },  /*  76 */
-  {"moose-options",      required_argument, nullptr, 0 },  /*  77 */
-  {"mutmap",             optional_argument, nullptr, 0 },  /*  78 */
+  {"workers",            required_argument, 0, 0 },  /*  55 */
+  {"sitelh",             no_argument, 0, 0 },        /*  56 */
+  {"site-weights",       required_argument, 0, 0 },  /*  57 */
+  {"bs-write-msa",       no_argument, 0, 0 },        /*  58 */
+  {"lh-epsilon-triplet", required_argument, 0, 0 },  /*  59 */
+  {"adaptive",           optional_argument, 0, 0 },  /*  60 */
+  {"pythia-trees",       required_argument, 0, 0 },  /*  61 */
+  {"nni-tolerance",      required_argument, 0, 0 },  /*  62 */
+  {"nni-epsilon",        required_argument, 0, 0 },  /*  63 */
+  {"pythia",             optional_argument, 0, 0 },  /*  64 */
+  {"pt",                 optional_argument, 0, 0 },  /*  65 */
+  {"sh",                 optional_argument, 0, 0 },  /*  66 */
+  {"sh-reps",            required_argument, 0, 0 },  /*  67 */
+  {"sh-epsilon",         required_argument, 0, 0 },  /*  68 */
+  {"opt-topology",       required_argument, 0, 0 },  /*  69 */
+  {"stop-rule",          required_argument, 0, 0 },  /*  70 */
+  {"ebg",                no_argument,       0, 0 },  /*  71 */
+  {"fast",               no_argument,       0, 0 },  /*  72 */
+  {"allfast",            no_argument,       0, 0 },  /*  73 */
+  {"opt-freerate",       required_argument, 0, 0 },  /*  74 */
+  {"gcf",                optional_argument, 0, 0 },  /*  75 */
+  {"modeltest",          optional_argument, 0, 0 },  /*  76 */
+  {"moose",              optional_argument, 0, 0 },  /*  77 */
+  {"moose-options",      required_argument, 0, 0 },  /*  78 */
+  {"mutmap",             optional_argument, 0, 0 },  /*  79 */
 
   { 0, 0, 0, 0 }
 };
@@ -251,7 +252,7 @@ void CommandLineParser::check_options(Options &opts)
         "but the current command does not perform bootstrapping.\n"
         "Did you forget --all option?");
   }
-    
+
   if (opts.write_bs_msa && opts.command != Command::bsmsa &&
       opts.command != Command::bootstrap && opts.command != Command::all)
   {
@@ -632,7 +633,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
 
   /* use new split-based constraint checking method -> slightly slower, but more reliable */
   opts.use_old_constraint = false;
-  
+
   /* enable incremental CLV updates across pruned subtrees in SPR rounds */
   opts.use_spr_fastclv = true;
 
@@ -671,6 +672,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
   opts.bootstop_cutoff = RAXML_BOOTSTOP_CUTOFF;
   opts.bootstop_interval = RAXML_BOOTSTOP_INTERVAL;
   opts.bootstop_permutations = RAXML_BOOTSTOP_PERMUTES;
+  opts.bayesian_bootstrap = false;
 
   /* default: linked branch lengths */
   opts.brlen_linkage = CORAX_BRLEN_SCALED;
@@ -1359,25 +1361,29 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         }
         break;
 
-      case 48: /* search1: search from a single starting tree */
+      case 48: /* bayesian_bootstrap */
+          opts.bayesian_bootstrap = !optarg || (strcasecmp(optarg, "off") != 0);
+          break;
+
+      case 49: /* search1: search from a single starting tree */
         opts.command = Command::search;
         optarg_tree = "default1";
         num_commands++;
         break;
-      case 49: /* generate bootstrap replicate MSAs */
+      case 50: /* generate bootstrap replicate MSAs */
         opts.command = Command::bsmsa;
         opts.use_par_pars = false;
         num_commands++;
         break;
 
-      case 50: /* compute RF distance */
+      case 51: /* compute RF distance */
         opts.command = Command::rfdist;
         num_commands++;
         if (optarg)
           optarg_tree = optarg;
         break;
 
-      case 51: /* compute and print average RF distance w/o noise */
+      case 52: /* compute and print average RF distance w/o noise */
         opts.command = Command::rfdist;
         opts.nofiles_mode = true;
         opts.log_level = LogLevel::result;
@@ -1387,7 +1393,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           optarg_tree = optarg;
         break;
 
-      case 52: /* build consensus tree */
+      case 53: /* build consensus tree */
         opts.command = Command::consense;
         num_commands++;
         if (optarg)
@@ -1396,7 +1402,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           opts.consense_cutoff = ConsenseCutoff::MR;
         break;
 
-      case 53: /* ancestral state reconstruction */
+      case 54: /* ancestral state reconstruction */
         opts.command = Command::ancestral;
         opts.use_pattern_compression = false;
         opts.use_repeats = false;
@@ -1406,7 +1412,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         num_commands++;
         break;
 
-      case 54:  /* number of workers (=parallel tree searches) */
+      case 55:  /* number of workers (=parallel tree searches) */
         if (strncasecmp(optarg, "auto", 4) == 0)
         {
           opts.num_workers = 0;
@@ -1419,28 +1425,28 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         }
         break;
 
-      case 55: /* per-site log-likelihoods */
+      case 56: /* per-site log-likelihoods */
         opts.command = Command::sitelh;
         num_commands++;
         break;
 
-      case 56: /* site weights */
+      case 57: /* site weights */
         opts.weights_file = optarg;
         break;
 
-      case 57: /* write bootstrap alignments*/
+      case 58: /* write bootstrap alignments*/
         opts.write_bs_msa = true;
         opts.use_par_pars = false;
         break;
-      
-      case 58: /* LH epsilon triplet */
+
+      case 59: /* LH epsilon triplet */
         if(sscanf(optarg, "%lf", &opts.lh_epsilon_brlen_triplet) != 1 || opts.lh_epsilon_brlen_triplet < 0.)
           throw InvalidOptionValueException("Invalid triplet LH epsilon parameter value: " +
                                             string(optarg) +
                                             ", please provide a positive real number.");
         break;
-      
-      case 59: /* Adaptive RAxML-ng analysis with difficulty prediction */
+
+      case 60: /* Adaptive RAxML-ng analysis with difficulty prediction */
         if (!optarg || (strcasecmp(optarg, "on") == 0))
         {
           use_adaptive_search = true;
@@ -1465,9 +1471,9 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           throw InvalidOptionValueException("Invalid --adaptive  mode: " + string(optarg));
         }
         break;
-      
-      case 60: /* Number of parsimony trees in difficulty prediction */
-        
+
+      case 61: /* Number of parsimony trees in difficulty prediction */
+
         if (sscanf(optarg, "%d", &opts.diff_pred_pars_trees) != 1 || opts.diff_pred_pars_trees <= 0)
         {
           throw InvalidOptionValueException("Invalid number of parsimony trees for Pythia difficulty prediction: " +
@@ -1475,15 +1481,15 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         }
         break;
 
-      case 61: /* NNI tolerance */
+      case 62: /* NNI tolerance */
         if(sscanf(optarg, "%lf", &opts.nni_tolerance) != 1 || opts.nni_tolerance <= 0.)
         {
           throw InvalidOptionValueException("Invalid NNI tolerance: " + string(optarg) +
                                             ", please provide a positive real number!\n");
         }
         break;
-      
-      case 62: /* NNI epsilon */
+
+      case 63: /* NNI epsilon */
         if(sscanf(optarg, "%lf", &opts.nni_epsilon) != 1 || opts.nni_epsilon <= 0.)
         {
           throw InvalidOptionValueException("Invalid NNI epsilon  : " + string(optarg) +
@@ -1491,12 +1497,12 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         }
         break;
 
-      case 63: /* pythia: msa difficulty prediction */
+      case 64: /* pythia: msa difficulty prediction */
         opts.command = Command::pythia;
         num_commands++;
         break;
 
-      case 64: /* pythia quiet */
+      case 65: /* pythia quiet */
         opts.command = Command::pythia;
         num_commands++;
         opts.nofiles_mode = true;
@@ -1504,7 +1510,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         log_level_set = true;
         break;
 
-      case 65: /* sh: compute SH-like ALRT branch supports for a given tree */
+      case 66: /* sh: compute SH-like ALRT branch supports for a given tree */
         opts.command = Command::all;
         opts.bs_metrics.clear();
         opts.bs_metrics.insert(BranchSupportMetric::sh_alrt);
@@ -1513,7 +1519,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         optarg_tree_required = true;
         num_commands++;
         /* fall through */
-      case 66: /* number of SH replicates */
+      case 67: /* number of SH replicates */
         if (optarg)
         {
           if (!read_uint(optarg, opts.num_sh_reps, 1))
@@ -1523,14 +1529,14 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           }
         }
         break;
-      case 67: /* SH epsilon */
+      case 68: /* SH epsilon */
         if(sscanf(optarg, "%lf", &opts.sh_epsilon) != 1 || opts.sh_epsilon <= 0.)
         {
           throw InvalidOptionValueException("Invalid SH epsilon  : " + string(optarg) +
                                             ", please provide a positive real number!\n");
         }
         break;
-      case 68: /* topology optimization method */
+      case 69: /* topology optimization method */
         if (strcasecmp(optarg, "off") == 0 || strcasecmp(optarg, "none") == 0)
           opts.topology_opt_method = TopologyOptMethod::none;
         else if (strcasecmp(optarg, "classic") == 0 || strcasecmp(optarg, "v1") == 0)
@@ -1548,12 +1554,12 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           opts.topology_opt_method = TopologyOptMethod::adafast;
           opts.stopping_rule = StoppingRule::kh_mult;
           opts.use_pythia = true;
-        } 
+        }
         else
           throw InvalidOptionValueException("Unknown topology optimization method: " + string(optarg));
         break;
-      
-      case 69: /* Stopping criterion */
+
+      case 70: /* Stopping criterion */
         if (strcasecmp(optarg, "sn-rell") == 0) {
           opts.stopping_rule = StoppingRule::sn_rell;
         } else if (strcasecmp(optarg, "sn-normal") == 0) {
@@ -1568,14 +1574,14 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           throw InvalidOptionValueException("Invalid stopping criterion: " + string(optarg) +
                                             ", please provide one of the following options: \n" +
                                             "- sn-rell : Sampling Noise RELL apporach\n" +
-                                            "- sn-normal : Sampling Noise Normal apporach\n" + 
+                                            "- sn-normal : Sampling Noise Normal apporach\n" +
                                             "- KH : KH test\n" +
                                             "- KH-mult : KH test with multiple correction\n"  +
                                             "- off : To turn off stopping rules\n");
         }
         break;
-      
-      case 70: /* ebg: use educated bootstrap guesser to estimate branch support */
+
+      case 71: /* ebg: use educated bootstrap guesser to estimate branch support */
         opts.command = Command::all;
         opts.bs_metrics.clear();
         opts.bs_metrics.insert(BranchSupportMetric::ebg);
@@ -1585,19 +1591,19 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         num_commands++;
         break;
       /* --fast mode: single pars tree + simplified heuristic + kh_mult stop rule */
-      case 71:
+      case 72:
         if (optarg_tree.empty())
           optarg_tree = "pars{1}";
         set_fast_options(opts);
         break;
       /* --allfast mode: fast ML tree search + EBG branch supports */
-      case 72:
+      case 73:
         opts.command = Command::all;
         if (optarg_tree.empty())
           optarg_tree = "pars{1}";
         set_fast_options(opts);
         break;
-      case 73: /* freerate optimization method */
+      case 74: /* freerate optimization method */
         if (strcasecmp(optarg, "em-bfgs") == 0) {
           opts.free_rate_opt_method = FreerateOptMethod::EM_BFGS;
         } else if (strcasecmp(optarg, "em-brent") == 0) {
@@ -1609,7 +1615,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         } else
           throw InvalidOptionValueException("Unknown FreeRate optimization method: " + string(optarg));
         break;
-      case 74: /* gcf: compute gene concordance factors */
+      case 75: /* gcf: compute gene concordance factors */
         opts.command = Command::support;
         opts.bs_metrics.clear();
         opts.bs_metrics.insert(BranchSupportMetric::gcf);
@@ -1619,8 +1625,8 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           optarg_tree = optarg;
         num_commands++;
         break;
-      case 75: /* modeltest (for backward-compatibility) */
-      case 76: /* model selection / moose */
+      case 76: /* modeltest (for backward-compatibility) */
+      case 77: /* model selection / moose */
         opts.command = Command::modeltest;
         if (optarg)
           optarg_modeltest = optarg;
@@ -1628,10 +1634,10 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
           optarg_tree = "pars{1}";
         num_commands++;
         break;
-      case 77: /* model selection options */
+      case 78: /* model selection options */
         optarg_modeltest = optarg;
         break;
-      case 78: /* mutation mapping */
+      case 79: /* mutation mapping */
         opts.command = Command::mutmap;
         opts.use_pattern_compression = false;
         opts.use_repeats = false;
@@ -1822,6 +1828,7 @@ void CommandLineParser::print_help()
             "                 ic1 | ica                   ic1 = Internode certainty (most prevalent), ica = Internode certainty (all)\n"
             "                 gcf                         gcf = Gene concordance factor\n"
             "  --bs-write-msa on | off                    write all bootstrap alignments (default: OFF)\n"
+            "  --bayesian     on | off                    use bayesian approach for generating bootstrap replicated (default: OFF)\n"
             "\n"
             "SH-like test options:\n"
             "  --sh-reps      VALUE                       number of bootstrap replicates for SH-aLRT test (default: 1000)\n"
@@ -1852,4 +1859,3 @@ void CommandLineParser::print_help()
             "\n";
 
 }
-

@@ -1265,7 +1265,7 @@ void load_msa(RaxmlInstance& instance)
   /* load MSA */
   auto expected_data_type = parted_msa.model(0).data_type();
   auto msa = msa_load_from_file(opts.msa_file, opts.msa_format, opts, expected_data_type);
-  
+
   if (!msa.size())
     throw runtime_error("Alignment file is empty!");
 
@@ -1303,12 +1303,12 @@ void load_msa(RaxmlInstance& instance)
     throw runtime_error("Alignment check failed (see details above)!");
 
   if (opts.use_pattern_compression)
-  { 
+  {
     LOG_VERB_TS << "Compressing alignment patterns... " << endl;
 
     // the overhead is rather small, but could be disabled via a cmdline flag if needed
     bool store_backmap = true;
-    
+
     parted_msa.compress_patterns(store_backmap);
 
     // temp workaround: since MSA pattern compression calls rand(), it will change all random
@@ -1539,10 +1539,20 @@ Tree generate_tree(const RaxmlInstance& instance, StartingTree type, unsigned in
 
       if (bootstrap)
       {
+        if (instance.opts.bayesian_bootstrap)
+          throw runtime_error("Bayesian bootstrap not possible with parsimony starting trees!");
         BootstrapGenerator bg;
-        auto bsrep = bg.generate(*instance.parted_msa, random_seed);
+        auto bsrep = bg.generate(*instance.parted_msa, random_seed, instance.opts.bayesian_bootstrap);
+        WeightVectorList site_weights_converted;
+        for (doubleVector double_weights : bsrep.site_weights)
+        {
+          WeightVector int_weights;
+          for (WeightType w : double_weights)
+            int_weights.emplace_back((WeightType) w);
+          site_weights_converted.emplace_back(int_weights);
+        }
         bs_pmsa.reset(new ParsimonyMSA(instance.parted_msa, instance.opts.simd_arch,
-                                       false, false, bsrep.site_weights));
+                                       false, false, site_weights_converted));
       }
 
       const ParsimonyMSA& pars_msa = bs_pmsa ? *bs_pmsa.get() : *instance.parted_msa_parsimony.get();
@@ -2054,7 +2064,7 @@ void balance_load(RaxmlInstance& instance)
   LOG_VERB << endl << instance.proc_part_assign;
 }
 
-PartitionAssignmentList balance_load(RaxmlInstance& instance, WeightVectorList part_site_weights)
+PartitionAssignmentList balance_load(RaxmlInstance& instance, std::vector<doubleVector> part_site_weights)
 {
   /* This function is used to re-distribute sites across processes for each bootstrap replicate.
    * Since during bootstrapping alignment sites are sampled with replacement, some sites will be
@@ -2213,7 +2223,7 @@ void generate_bootstraps(RaxmlInstance& instance, const CheckpointFile& checkp)
   //      if (b < checkp.bs_trees.size())
   //        continue;
 
-        instance.bs_reps.emplace_back(bg.generate(*instance.parted_msa, seeds[b]));
+        instance.bs_reps.emplace_back(bg.generate(*instance.parted_msa, seeds[b], instance.opts.bayesian_bootstrap));
       }
     }
 
@@ -3211,16 +3221,16 @@ void print_final_output(const RaxmlInstance& instance, const CheckpointFile& che
 
       // Figure out how many bs msa to write out, max
       auto max_bs_trees = opts.write_bs_msa ? checkp.bs_trees.size() : opts.num_bootstraps;
-        
+
       size_t bsnum = 0;
       for (const auto& bsrep: instance.bs_reps)
       {
         bsnum++;
         PhylipStream ps(opts.bootstrap_msa_file(bsnum));
 
-        bs_msa_view.site_weights(bsrep.site_weights);
+        bs_msa_view.fp_site_weights(bsrep.site_weights);
         ps << bs_msa_view;
-          
+
         // We've reached max number of bootstrap msa to write out
         if (bsnum >= max_bs_trees)
           break;
@@ -3572,7 +3582,7 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
 
     auto log_level = instance.start_trees.size() > 1 ? LogLevel::result : LogLevel::info;
     Optimizer optimizer(opts);
-    
+
     if (instance.stop_criterion)
     {
       instance.stop_criterion->initialize_persite_lnl_vectors(treeinfo.get());
@@ -3585,7 +3595,7 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
 
     if (opts.command == Command::evaluate || opts.command == Command::sitelh ||
         opts.command == Command::ancestral || opts.command == Command::mutmap)
-    { 
+    {
       // check if we have anything to optimize
       if (opts.optimize_brlen || opts.optimize_model)
       {
@@ -3648,6 +3658,8 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
 
 void thread_infer_sh(RaxmlInstance& instance, CheckpointManager& cm)
 {
+  if (instance.opts.bayesian_bootstrap)
+    throw runtime_error("Bayesian bootstrap not possible with sh trees!");
   auto const& opts = instance.opts;
   auto const& master_msa = *instance.parted_msa;
 
@@ -3690,8 +3702,11 @@ void thread_infer_sh(RaxmlInstance& instance, CheckpointManager& cm)
   {
     for (const auto& pa: part_assign)
     {
-      auto wgt = instance.bs_reps[i].site_weights[pa.part_id].data();
-      sh_params.bsrep_site_weights[i * partnum + pa.part_id] =  wgt + pa.start;
+      doubleVector wgt = instance.bs_reps[i].site_weights[pa.part_id];
+      WeightVector int_wgt;
+      for (double w :wgt)
+        int_wgt.emplace_back((unsigned int) w);
+      sh_params.bsrep_site_weights[i * partnum + pa.part_id] = int_wgt.data() + pa.start;
     }
   }
 
@@ -3817,7 +3832,7 @@ void thread_infer_bootstrap(RaxmlInstance& instance, CheckpointManager& cm)
       {
         auto bs_seed = instance.bs_seeds.at(*bs_num - 1);
         worker.cur_bs_start_tree = generate_tree(instance, start_tree_type, bs_seed);
-        worker.cur_bs_rep = bg.generate(*instance.parted_msa, bs_seed);
+        worker.cur_bs_rep = bg.generate(*instance.parted_msa, bs_seed, instance.opts.bayesian_bootstrap);
       }
       else
       {
@@ -4000,7 +4015,7 @@ void master_main(RaxmlInstance& instance, CheckpointManager& cm)
     instance.opts.msa_format = FileFormat::binary;
   }
 
-  // load MSA  
+  // load MSA
   load_parted_msa(instance);
   assert(instance.parted_msa);
   auto& parted_msa = *instance.parted_msa;
@@ -4076,7 +4091,7 @@ void master_main(RaxmlInstance& instance, CheckpointManager& cm)
   ParallelContext::init_pthreads(opts, std::bind(thread_main,
                                                 std::ref(instance),
                                                 std::ref(cm)));
-  
+
   /* init workers */
   assert(opts.num_workers > 0);
   for (size_t i = 0; i < ParallelContext::num_local_groups(); ++i)
@@ -4178,7 +4193,7 @@ int clean_exit(int retval)
 int internal_main(int argc, char** argv, void* comm)
 {
   int retval = EXIT_SUCCESS;
-  
+
   {
     RaxmlInstance instance;
     auto& opts = instance.opts;
@@ -4439,7 +4454,7 @@ int internal_main(int argc, char** argv, void* comm)
       retval = EXIT_FAILURE;
     }
   }
-  
+
   return clean_exit(retval);
 }
 

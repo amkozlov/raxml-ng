@@ -124,6 +124,7 @@ public:
   double bootstop_cutoff;
   unsigned int bootstop_interval;
   unsigned int bootstop_permutations;
+  bool bayesian_bootstrap;
 
   LogElementMap precision;
   NameList outgroup_taxa;

@@ -18,20 +18,20 @@ TreeInfo::TreeInfo(const Options &opts, const Tree &tree, const PartitionedMSA &
                    const IDVector &tip_msa_idmap,
                    const PartitionAssignment &part_assign,
                    const Model *override_model) {
-  init(opts, tree, parted_msa, tip_msa_idmap, part_assign, std::vector<uintVector>(), override_model);
+  init(opts, tree, parted_msa, tip_msa_idmap, part_assign, std::vector<doubleVector>(), override_model);
 }
 
 TreeInfo::TreeInfo(const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
                    const IDVector &tip_msa_idmap,
                    const PartitionAssignment &part_assign,
-                   const std::vector<uintVector> &site_weights) {
+                   const std::vector<doubleVector> &site_weights) {
   init(opts, tree, parted_msa, tip_msa_idmap, part_assign, site_weights, nullptr);
 }
 
 TreeInfo::TreeInfo(const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
                    const IDVector &tip_msa_idmap, const PartitionAssignment &part_assign,
                    size_t partition_id, const Model &model) {
-  init(opts, tree, parted_msa, tip_msa_idmap, part_assign, std::vector<uintVector>(), partition_id, model);
+  init(opts, tree, parted_msa, tip_msa_idmap, part_assign, std::vector<doubleVector>(), partition_id, model);
 }
 
 TreeInfo::TreeInfo(TreeInfo &&other) noexcept : _pll_treeinfo(std::move(other._pll_treeinfo)),
@@ -57,7 +57,7 @@ TreeInfo::TreeInfo(TreeInfo &&other) noexcept : _pll_treeinfo(std::move(other._p
 void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
                     const IDVector &tip_msa_idmap,
                     const PartitionAssignment &part_assign,
-                    const std::vector<uintVector> &site_weights,
+                    const std::vector<doubleVector> &site_weights,
                     size_t single_partition_id, const Model &model)
 {
   _brlen_min = opts.brlen_min;
@@ -91,18 +91,29 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
   int optimize_branches = opts.optimize_brlen ? CORAX_OPT_PARAM_BRANCHES_ITERATIVE : 0;
 
   const PartitionInfo &pinfo = parted_msa.part_info(single_partition_id);
-  const auto &weights = site_weights.empty() ? pinfo.msa().weights() : site_weights.at(single_partition_id);
+  const auto &weights = pinfo.msa().weights();
+  const auto &fp_weights = site_weights.at(single_partition_id);
 
   int params_to_optimize = opts.optimize_model ? model.params_to_optimize() : 0;
   params_to_optimize |= optimize_branches;
 
-  _partition_contributions[0] = std::accumulate(weights.begin(), weights.end(), 0);
+  if (fp_weights.empty())
+    _partition_contributions[0] = std::accumulate(weights.begin(), weights.end(), 0);
+  else
+  {
+    _partition_contributions[0] = 0;
+    for (size_t i = 0; i < parted_msa.part_count(); ++i)
+    {
+      _partition_contributions[0] += weights[i] * fp_weights[i];
+    }
+
+  }
   total_weight += _partition_contributions[0];
 
   /* create and init PLL partition structure */
   const auto part_range = part_assign[0];
   corax_partition_t *partition = create_pll_partition(opts, pinfo.msa(), model, tip_msa_idmap,
-                                                      part_range, weights);
+                                                      part_range, weights, fp_weights);
 
   int retval = corax_treeinfo_init_partition(_pll_treeinfo, 0, partition,
                                              params_to_optimize,
@@ -140,7 +151,7 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
 void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
                     const IDVector &tip_msa_idmap,
                     const PartitionAssignment &part_assign,
-                    const std::vector<uintVector> &site_weights,
+                    const std::vector<doubleVector> &site_weights,
                     const Model *override_model)
 {
   _brlen_min = opts.brlen_min;
@@ -179,19 +190,30 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
   {
     const PartitionInfo &pinfo = parted_msa.part_info(p);
     const Model &model = override_model == nullptr ? pinfo.model() : *override_model;
-    const auto &weights = site_weights.empty() ? pinfo.msa().weights() : site_weights.at(p);
+    const auto &weights = pinfo.msa().weights();
+    const auto &fp_weights = site_weights.at(p);
     int params_to_optimize = opts.optimize_model ? model.params_to_optimize() : 0;
     params_to_optimize |= optimize_branches;
 
-    _partition_contributions[p] = std::accumulate(weights.begin(), weights.end(), 0);
-    total_weight += _partition_contributions[p];
+    if (fp_weights.empty())
+      _partition_contributions[0] = std::accumulate(weights.begin(), weights.end(), 0);
+    else
+    {
+      _partition_contributions[0] = 0;
+      for (size_t i = 0; i < parted_msa.part_count(); ++i)
+      {
+        _partition_contributions[0] += weights[i] * fp_weights[i];
+      }
+
+    }
+    total_weight += _partition_contributions[0];
 
     PartitionAssignment::const_iterator part_range = part_assign.find(p);
     if (part_range != part_assign.end())
     {
       /* create and init PLL partition structure */
       corax_partition_t *partition = create_pll_partition(opts, pinfo.msa(), model,
-                                                          tip_msa_idmap, *part_range, weights);
+                                                          tip_msa_idmap, *part_range, weights, fp_weights);
 
       int retval = corax_treeinfo_init_partition(_pll_treeinfo,
                                                  (unsigned int) p,
@@ -570,7 +592,7 @@ double TreeInfo::spr_round(spr_round_params &params)
                                _brlen_min, _brlen_max, RAXML_BRLEN_SMOOTHINGS,
                                params.lh_epsilon_brlen_full,
                                params.subtree_cutoff > 0. ? &params.cutoff_info : nullptr,
-                               params.subtree_cutoff, 
+                               params.subtree_cutoff,
                                params.lh_epsilon_brlen_triplet,
                                _use_spr_fastclv,
                                params.total_moves,
@@ -579,7 +601,7 @@ double TreeInfo::spr_round(spr_round_params &params)
   coraxlib_check_error("ERROR in SPR round");
 
   if (params.total_moves) {
-    LOG_DEBUG << "SPR moves = " << (*params.total_moves) << 
+    LOG_DEBUG << "SPR moves = " << (*params.total_moves) <<
       ", Increasing moves = " << (*params.increasing_moves) << endl;
   }
 
@@ -706,7 +728,7 @@ void assign_models(TreeInfo &treeinfo, const ModelMap &models)
   }
 }
 
-void build_clv(ProbVector::const_iterator probs, size_t sites, const WeightVector &weights, size_t seq_offset,
+void build_clv(ProbVector::const_iterator probs, size_t sites, const doubleVector &weights, size_t seq_offset,
                corax_partition_t *partition, bool normalize, std::vector<double> &clv)
 {
   const auto states = partition->states;
@@ -777,19 +799,34 @@ void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip
 void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip_msa_idmap,
                         const PartitionRange &part_region,
                         corax_partition_t *partition, const corax_state_t *charmap,
-                        const WeightVector &weights)
+                        const uintVector &weights,
+                        const doubleVector &fp_weights)
 {
-  assert(!weights.empty());
-
   const auto pstart = msa.get_local_offset(part_region.start);
   const auto plen = part_region.length;
   const auto pend = pstart + plen;
+  doubleVector comp_fp_weights;
 
-  /* compress weights array by removing all zero entries */
-  uintVector comp_weights;
-  for (size_t j = pstart; j < pend; ++j) {
-    if (weights[j] > 0)
-      comp_weights.push_back(weights[j]);
+  if (fp_weights.empty())
+  {
+    /* set pattern weights */
+    if (!weights.empty())
+      corax_set_pattern_weights(partition, weights.data() + pstart);
+  }
+  else
+  {
+    /* compress weights array by removing all zero entries */
+    uintVector comp_weights;
+    for (size_t j = pstart; j < pend; ++j) {
+      if (fp_weights[j] > 0)
+      {
+        comp_fp_weights.push_back(fp_weights[j]);
+        comp_weights.push_back(weights[j]);
+      }
+    }
+
+    corax_set_fp_weights(partition, comp_fp_weights.data());
+    corax_set_pattern_weights(partition, comp_weights.data());
   }
 
   /* now set tip sequences, ignoring all columns with zero weights */
@@ -799,13 +836,13 @@ void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip
 
     auto normalize = !msa.normalized();
 
-    // we need a coraxlib function for that!
-    auto clv_size = comp_weights.size() * partition->states;
+    // we need a libpll function for that!
+    auto clv_size = comp_fp_weights.size() * partition->states;
     std::vector<double> tmp_clv(clv_size);
     for (auto tip_id = 0U; tip_id < partition->tips; ++tip_id) {
       auto seq_id = tip_msa_idmap.empty() ? tip_id : tip_msa_idmap[tip_id];
       auto prob_start = msa.probs(seq_id, pstart);
-      build_clv(prob_start, plen, weights, pstart, partition, normalize, tmp_clv);
+      build_clv(prob_start, plen, comp_fp_weights, pstart, partition, normalize, tmp_clv);
       corax_set_tip_clv(partition, tip_id, tmp_clv.data(), CORAX_FALSE);
     }
   } else {
@@ -815,31 +852,35 @@ void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip
       const char *full_seq = msa.at(seq_id).c_str();
       size_t pos = 0;
       for (size_t j = pstart; j < pend; ++j) {
-        if (weights[j] > 0)
+        if (fp_weights.empty() || fp_weights[j] > 0)
           bs_seq[pos++] = full_seq[j];
       }
-      assert(pos == comp_weights.size());
+      if (!fp_weights.empty())
+        assert(pos == comp_fp_weights.size());
+      else
+        assert(pos == plen);
+
 
       corax_set_tip_states(partition, tip_id, charmap, bs_seq.data());
     }
   }
 
-  corax_set_pattern_weights(partition, comp_weights.data());
+
 }
 
 corax_partition_t *create_pll_partition(const Options &opts, const MSA &msa, const Model &model,
                                         const IDVector &tip_msa_idmap,
-                                        const PartitionRange &part_region, const uintVector &weights)
+                                        const PartitionRange &part_region, const uintVector &weights, const doubleVector &fp_weights)
 {
   const auto pstart = msa.get_local_offset(part_region.start);
 
   //  printf("\n\n rank %lu, GLOBAL OFFSET %lu, LOCAL OFFSET %lu \n\n", ParallelContext::proc_id(), part_region.start, pstart);
 
   /* part_length doesn't include columns with zero weight */
-  const size_t part_length = weights.empty()
+  const size_t part_length = fp_weights.empty()
                                ? part_region.length
-                               : std::count_if(weights.begin() + pstart,
-                                               weights.begin() + pstart + part_region.length,
+                               : std::count_if(fp_weights.begin() + pstart,
+                                               fp_weights.begin() + pstart + part_region.length,
                                                [](uintVector::value_type w) -> bool { return w > 0; }
                                );
 
@@ -898,10 +939,7 @@ corax_partition_t *create_pll_partition(const Options &opts, const MSA &msa, con
   if (part_region.master() && !model.ascbias_weights().empty())
     corax_set_asc_state_weights(partition, model.ascbias_weights().data());
 
-  if (part_length == part_region.length)
-    set_partition_tips(opts, msa, tip_msa_idmap, part_region, partition, model.charmap());
-  else
-    set_partition_tips(opts, msa, tip_msa_idmap, part_region, partition, model.charmap(), weights);
+  set_partition_tips(opts, msa, tip_msa_idmap, part_region, partition, model.charmap(), weights, fp_weights);
 
   assign(partition, model);
 

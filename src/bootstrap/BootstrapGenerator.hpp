@@ -5,7 +5,7 @@
 
 struct BootstrapReplicate
 {
-  WeightVectorList site_weights;
+  std::vector<doubleVector> site_weights;
 };
 
 typedef std::vector<BootstrapReplicate> BootstrapReplicateList;
@@ -19,11 +19,12 @@ public:
   virtual
   ~BootstrapGenerator ();
 
-  BootstrapReplicate generate(const PartitionedMSA& parted_msa, unsigned int random_seed);
-  WeightVector generate(const MSA& msa, unsigned int random_seed);
+  BootstrapReplicate generate(const PartitionedMSA& parted_msa, unsigned long random_seed, bool bayesian);
+  doubleVector generate(const MSA& msa, unsigned long random_seed, bool bayesian);
 
 private:
-  WeightVector generate(const MSA& msa, RandomGenerator& gen);
+  doubleVector generate(const MSA& msa, RandomGenerator& gen, bool bayesian);
+  doubleVector dirichlet(unsigned int n_sites);
 };
 
 #endif /* RAXML_BOOTSTRAP_BOOTSTRAPGENERATOR_HPP_ */

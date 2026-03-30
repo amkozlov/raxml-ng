@@ -135,18 +135,18 @@ void MSA::compress_patterns(const corax_state_t * charmap, bool store_backmap)
   /* set new, compressed length which has been updated in pll_msa */
   _length = (size_t) _pll_msa->length;
 
-  if (_weights.empty())
-    _weights = WeightVector(w, w + _pll_msa->length);
-  else
+  //if (_weights.empty())
+  _weights = WeightVector(w, w + _pll_msa->length);
+  /* else
   {
-    /* external weights specified -> use site_pattern_map to generate a compressed weight vector */
+    /* external weights specified -> use site_pattern_map to generate a compressed weight vector
     assert(_weights.size() == uncompressed_length);
     assert(!_site_pattern_map.empty());
     WeightVector new_weights(_length, 0);
     for (size_t i = 0; i < _site_pattern_map.size(); ++i)
       new_weights[_site_pattern_map[i]] += _weights[i];
     _weights = std::move(new_weights);
-  }
+  }*/
 
   for (auto& entry : _sequences)
     entry.resize(_length);

@@ -38,8 +38,8 @@ public:
   void exclude_sites(size_t part_id, IDVector site_ids);
   const IDSet& exclude_sites(size_t part_id) const;
 
-  void site_weights(const WeightVectorList& site_weights);
-  void site_weights(size_t part_id, const WeightVector& site_weights);
+  void fp_site_weights(const std::vector<doubleVector>& fp_site_weights);
+  void fp_site_weights(size_t part_id, const doubleVector& fp_site_weights);
 
 private:
   const PartitionedMSA * _parted_msa;
@@ -47,7 +47,7 @@ private:
   NameMap _taxon_name_map;
   IDSet _excluded_taxa;
   std::vector<IDSet> _excluded_sites;
-  WeightVectorList _site_weights;
+  std::vector<doubleVector> _fp_site_weights;
 
   mutable IDVector _orig_taxon_ids;
   mutable std::unordered_map<size_t, size_t> _view_taxon_ids;

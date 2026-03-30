@@ -19,13 +19,13 @@ PartitionedMSAView::~PartitionedMSAView ()
 bool PartitionedMSAView::identity() const
 {
   return excluded_site_count() == 0 && _excluded_taxa.empty() && _taxon_name_map.empty() &&
-         _site_weights.empty();
+         _fp_site_weights.empty();
 }
 
 bool PartitionedMSAView::unweighted(size_t part_id) const
 {
   const auto& msa = _parted_msa->part_info(part_id).msa();
-  return (_site_weights.empty() || _site_weights.at(part_id).empty()) &&
+  return (_fp_site_weights.empty() || _fp_site_weights.at(part_id).empty()) &&
          (msa.num_sites() == msa.length());
 }
 
@@ -98,30 +98,31 @@ const IDSet& PartitionedMSAView::exclude_sites(size_t part_id) const
   return _excluded_sites.at(part_id);
 }
 
-void PartitionedMSAView::site_weights(const WeightVectorList& weights)
+
+void PartitionedMSAView::fp_site_weights(const std::vector<doubleVector>& fp_weights)
 {
-  if (weights.size() != part_count())
+  if (fp_weights.size() != part_count())
     throw runtime_error("PartitionedMSAView: invalid weight vector size");
 
-  _site_weights.clear();
-  _site_weights.resize(part_count());
+  _fp_site_weights.clear();
+  _fp_site_weights.resize(part_count());
   size_t part_id = 0;
-  for (const WeightVector& v: weights)
+  for (const doubleVector& v: fp_weights)
   {
-    site_weights(part_id, v);
+    fp_site_weights(part_id, v);
     part_id++;
   }
-  assert(_site_weights.size() == part_count());
+  assert(_fp_site_weights.size() == part_count());
 }
 
-void PartitionedMSAView::site_weights(size_t part_id, const WeightVector& weights)
+void PartitionedMSAView::fp_site_weights(size_t part_id, const doubleVector& fp_weights)
 {
-  _site_weights.resize(part_count());
+  _fp_site_weights.resize(part_count());
 
-  if (weights.size() != _parted_msa->part_info(part_id).msa().length())
+  if (fp_weights.size() != _parted_msa->part_info(part_id).msa().length())
     throw runtime_error("PartitionedMSAView: invalid partition weight vector size");
 
-  _site_weights[part_id] = weights;
+  _fp_site_weights[part_id] = fp_weights;
 }
 
 void PartitionedMSAView::map_taxon_name(const std::string& orig_name, const std::string& new_name)
@@ -187,7 +188,7 @@ size_t PartitionedMSAView::part_sites(size_t part_id) const
   else
   {
     size_t sites = 0;
-    const auto& w = _site_weights.empty() ? msa.weights() : _site_weights.at(part_id);
+    const auto& w = _fp_site_weights.empty() ? doubleVector(msa.weights().begin(), msa.weights().end()) : _fp_site_weights.at(part_id);
     auto qignore = get_exclude_queue(part_id);
 
     auto ignore = qignore.empty() ? w.size()+1 : qignore.front();
@@ -195,7 +196,8 @@ size_t PartitionedMSAView::part_sites(size_t part_id) const
     {
       if (s != ignore)
       {
-        sites += w[s];
+        if (_fp_site_weights.empty()||w[s] > 0)
+          ++sites;
       }
       else
       {
@@ -243,7 +245,7 @@ string PartitionedMSAView::part_sequence(size_t taxon_id, size_t part_id, bool u
   }
   else
   {
-    const auto& w = _site_weights.empty() ? msa.weights() : _site_weights.at(part_id);
+    const auto& w = _fp_site_weights.empty() ? doubleVector(msa.weights().begin(), msa.weights().end()) : _fp_site_weights.at(part_id);
     auto qignore = get_exclude_queue(part_id);
 
     auto orig_seq = msa.at(orig_id);
@@ -314,4 +316,3 @@ size_t PartitionedMSAView::view_taxon_id(size_t orig_taxon_id) const
     return _view_taxon_ids.at(orig_taxon_id);
   }
 }
-
