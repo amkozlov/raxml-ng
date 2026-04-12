@@ -3561,6 +3561,7 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
   ParallelContext::thread_barrier();
   for (auto start_tree_num: worker.start_trees)
   {
+    assert(start_tree_num <= instance.start_trees.size());
     const auto& tree = instance.start_trees.at(start_tree_num-1);
     assert(!tree.empty());
 

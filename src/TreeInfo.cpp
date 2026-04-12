@@ -92,7 +92,7 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
 
   const PartitionInfo &pinfo = parted_msa.part_info(single_partition_id);
   const auto &weights = pinfo.msa().weights();
-  const auto &fp_weights = site_weights.at(single_partition_id);
+  const auto &fp_weights = site_weights.empty() ? doubleVector() : site_weights.at(single_partition_id);
 
   int params_to_optimize = opts.optimize_model ? model.params_to_optimize() : 0;
   params_to_optimize |= optimize_branches;
@@ -191,7 +191,8 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
     const PartitionInfo &pinfo = parted_msa.part_info(p);
     const Model &model = override_model == nullptr ? pinfo.model() : *override_model;
     const auto &weights = pinfo.msa().weights();
-    const auto &fp_weights = site_weights.at(p);
+    const auto &fp_weights = site_weights.empty() ? doubleVector() :  site_weights.at(p);
+
     int params_to_optimize = opts.optimize_model ? model.params_to_optimize() : 0;
     params_to_optimize |= optimize_branches;
 
@@ -806,28 +807,44 @@ void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip
   const auto plen = part_region.length;
   const auto pend = pstart + plen;
   doubleVector comp_fp_weights;
+  uintVector comp_weights;
+  
+  if (!weights.empty()) 
+  {
+    /* compress weights array by removing all zero entries */
+    for (size_t j = pstart; j < pend; ++j) 
+    {
+      if (weights[j] > 0)
+        comp_weights.push_back(weights[j]);
+     }  
+  }
 
   if (fp_weights.empty())
   {
-    /* set pattern weights */
-    if (!weights.empty())
-      corax_set_pattern_weights(partition, weights.data() + pstart);
+    /* copy pattern weights to fp_weights */
+    if (!comp_weights.empty())
+    {
+      comp_fp_weights.resize(comp_weights.size());
+      for (size_t j = 0; j < comp_weights.size(); ++j)
+        comp_fp_weights[j] = (double) comp_weights[j];
+    }
   }
   else
   {
     /* compress weights array by removing all zero entries */
-    uintVector comp_weights;
-    for (size_t j = pstart; j < pend; ++j) {
-      if (fp_weights[j] > 0)
-      {
-        comp_fp_weights.push_back(fp_weights[j]);
-        comp_weights.push_back(weights[j]);
-      }
-    }
-
-    corax_set_fp_weights(partition, comp_fp_weights.data());
-    corax_set_pattern_weights(partition, comp_weights.data());
+    for (size_t j = pstart; j < pend; ++j) 
+    {
+      if (fp_weights[j] > 0.)
+       {
+         comp_fp_weights.push_back(fp_weights[j]);
+       }
+     }
   }
+
+  if (!comp_weights.empty())
+     corax_set_pattern_weights(partition, comp_weights.data());
+  if (!comp_fp_weights.empty())
+    corax_set_fp_weights(partition, comp_fp_weights.data());
 
   /* now set tip sequences, ignoring all columns with zero weights */
   if (opts.use_prob_msa && msa.probabilistic()) {
@@ -837,12 +854,12 @@ void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip
     auto normalize = !msa.normalized();
 
     // we need a libpll function for that!
-    auto clv_size = comp_fp_weights.size() * partition->states;
+    auto clv_size =  (comp_fp_weights.empty() ? plen : comp_fp_weights.size()) * partition->states;
     std::vector<double> tmp_clv(clv_size);
     for (auto tip_id = 0U; tip_id < partition->tips; ++tip_id) {
       auto seq_id = tip_msa_idmap.empty() ? tip_id : tip_msa_idmap[tip_id];
       auto prob_start = msa.probs(seq_id, pstart);
-      build_clv(prob_start, plen, comp_fp_weights, pstart, partition, normalize, tmp_clv);
+      build_clv(prob_start, plen, fp_weights, pstart, partition, normalize, tmp_clv);
       corax_set_tip_clv(partition, tip_id, tmp_clv.data(), CORAX_FALSE);
     }
   } else {
