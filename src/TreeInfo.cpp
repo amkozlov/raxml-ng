@@ -191,8 +191,7 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
     const PartitionInfo &pinfo = parted_msa.part_info(p);
     const Model &model = override_model == nullptr ? pinfo.model() : *override_model;
     const auto &weights = pinfo.msa().weights();
-    const auto &fp_weights = site_weights.empty() ? doubleVector() :  site_weights.at(p);
-
+    const auto &fp_weights = site_weights.empty() ? doubleVector() : site_weights.at(p);
     int params_to_optimize = opts.optimize_model ? model.params_to_optimize() : 0;
     params_to_optimize |= optimize_branches;
 
@@ -808,15 +807,15 @@ void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip
   const auto pend = pstart + plen;
   doubleVector comp_fp_weights;
   uintVector comp_weights;
-  
-  if (!weights.empty()) 
+
+  if (!weights.empty())
   {
     /* compress weights array by removing all zero entries */
-    for (size_t j = pstart; j < pend; ++j) 
+    for (size_t j = pstart; j < pend; ++j)
     {
       if (weights[j] > 0)
         comp_weights.push_back(weights[j]);
-     }  
+     }
   }
 
   if (fp_weights.empty())
@@ -832,7 +831,7 @@ void set_partition_tips(const Options &opts, const MSA &msa, const IDVector &tip
   else
   {
     /* compress weights array by removing all zero entries */
-    for (size_t j = pstart; j < pend; ++j) 
+    for (size_t j = pstart; j < pend; ++j)
     {
       if (fp_weights[j] > 0.)
        {

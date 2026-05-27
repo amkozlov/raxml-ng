@@ -3578,7 +3578,6 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
         checkp.tree_index = start_tree_num;
       treeinfo.reset(new TreeInfo(opts, tree, master_msa, instance.tip_msa_idmap, part_assign));
     }
-
     treeinfo->set_topology_constraint(instance.constraint_tree);
 
     auto log_level = instance.start_trees.size() > 1 ? LogLevel::result : LogLevel::info;
