@@ -141,6 +141,8 @@ struct RaxmlInstance
   vector<vector<doubleVector>> persite_loglh;      // per-tree -> per-partition -> per-site
   doubleVector sh_support_values;
 
+  std::vector<doubleVector> fp_site_weights;
+
   shared_ptr<DifficultyPredictor> msa_diff_predictor;
   shared_ptr<StoppingCriterion> stop_criterion;
 
@@ -1198,7 +1200,7 @@ void autotune_threads(RaxmlInstance& instance)
            << threads_per_worker << " thread(s)" << endl << endl;
 }
 
-void load_msa_weights(MSA& msa, const Options& opts)
+void load_msa_weights(std::vector<doubleVector>& fp_site_weights, PartitionedMSA& parted_msa, const Options& opts)
 {
   /* load site weights from file */
   if (!opts.weights_file.empty())
@@ -1212,12 +1214,13 @@ void load_msa_weights(MSA& msa, const Options& opts)
     if (!f)
       throw runtime_error("Unable to open site weights file: " + opts.weights_file);
 
-    WeightVector w;
-    w.reserve(msa.length());
-    const auto maxw = std::numeric_limits<WeightVector::value_type>::max();
+    size_t num_sites = parted_msa.full_msa().length();
+    doubleVector w;
+    w.reserve(num_sites);
+    const auto maxw = std::numeric_limits<double>::max();
     int fres;
-    intmax_t x;
-    while ((fres = fscanf(f,"%jd", &x)) != EOF)
+    auto x = std::numeric_limits<double>::max();
+    while ((fres = fscanf(f,"%le", &x)) != EOF)
     {
       if (!fres)
       {
@@ -1227,10 +1230,10 @@ void load_msa_weights(MSA& msa, const Options& opts)
         fclose(f);
         throw runtime_error("Invalid site weight entry found near: " + string(buf));
       }
-      else if (x <= 0)
+      else if (x < 0)
       {
         fclose(f);
-        throw runtime_error("Non-positive site weight found: " + to_string(x) +
+        throw runtime_error("Negative site weight found: " + to_string(x) +
                             " (at position " + to_string(w.size()+1) + ")");
       }
       else if (x > maxw)
@@ -1240,18 +1243,35 @@ void load_msa_weights(MSA& msa, const Options& opts)
                             " (max: " + to_string(maxw) + ")");
       }
       else
-        w.push_back((WeightType) x);
+        w.push_back((double) x);
     }
     fclose(f);
 
-    if (w.size() != msa.length())
+    if (w.size() != num_sites)
     {
       throw runtime_error("Site weights file contains the wrong number of entries: " +
-                          to_string(w.size()) + " (expected: " + to_string(msa.length()) + ")" +
+                          to_string(w.size()) + " (expected: " + to_string(num_sites) + ")" +
                           "\nPlease check that this file contains one positive integer per site: "
                           + opts.weights_file);
     }
-    msa.weights(w);
+    const size_t p_count = parted_msa.part_count();
+
+    fp_site_weights.clear();
+    fp_site_weights.reserve(p_count);
+
+    size_t s_offset = 0;
+
+    for (size_t p_index = 0; p_index < p_count; ++p_index)
+    {
+        const size_t s_count = parted_msa.part_info(p_index).stats().site_count;
+
+        fp_site_weights.emplace_back(
+            w.begin() + s_offset,
+            w.begin() + s_offset + s_count
+        );
+
+        s_offset += s_count;
+    }
   }
 }
 
@@ -1290,13 +1310,15 @@ void load_msa(RaxmlInstance& instance)
   if (!check_msa_global(msa, instance.opts))
     throw runtime_error("Alignment check failed (see details above)!");
 
-  load_msa_weights(msa, opts);
-
   parted_msa.full_msa(std::move(msa));
 
   LOG_VERB_TS << "Extracting partitions... " << endl;
 
   parted_msa.split_msa();
+
+  auto& fp_site_weights = instance.fp_site_weights;
+
+  load_msa_weights(fp_site_weights, parted_msa, opts);
 
   /* check alignment */
   if (!check_msa(instance))
@@ -3569,14 +3591,14 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
     {
       // restore search state from checkpoint (tree + model params)
       treeinfo.reset(new TreeInfo(opts, checkp.tree, master_msa,
-                                  instance.tip_msa_idmap, part_assign));
+                                  instance.tip_msa_idmap, part_assign, instance.fp_site_weights));
       assign_models(*treeinfo, checkp);
     }
     else
     {
       if (ParallelContext::group_master_thread())
         checkp.tree_index = start_tree_num;
-      treeinfo.reset(new TreeInfo(opts, tree, master_msa, instance.tip_msa_idmap, part_assign));
+      treeinfo.reset(new TreeInfo(opts, tree, master_msa, instance.tip_msa_idmap, part_assign, instance.fp_site_weights));
     }
     treeinfo->set_topology_constraint(instance.constraint_tree);
 
