@@ -80,6 +80,7 @@ public:
 
   void split_msa();
   void compress_patterns(bool store_backmap = false);
+  void set_id_weights();
   void set_model_empirical_params();
 
   void remove_taxa(const IDSet& taxon_ids);

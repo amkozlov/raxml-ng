@@ -155,6 +155,11 @@ void MSA::compress_patterns(const corax_state_t * charmap, bool store_backmap)
   free(w);
 }
 
+void MSA::set_id_weights()
+{
+    _weights = WeightVector(_length, 1);
+}
+
 
 const corax_msa_t * MSA::pll_msa() const
 {

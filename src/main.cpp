@@ -1338,6 +1338,10 @@ void load_msa(RaxmlInstance& instance)
     // starting trees, BS replicates etc. are the same regardless whether pat.comp is ON or OFF
     srand(opts.random_seed);
   }
+  else
+  {
+    parted_msa.set_id_weights();
+  }
 
 //  if (parted_msa.part_count() > 1)
 //    instance.terrace_wrapper.reset(new TerraceWrapper(parted_msa));
