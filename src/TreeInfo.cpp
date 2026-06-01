@@ -104,7 +104,7 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
     _partition_contributions[0] = 0;
     for (size_t i = 0; i < parted_msa.part_count(); ++i)
     {
-      _partition_contributions[0] += weights[i] * fp_weights[i];
+      _partition_contributions[0] += (weights.empty() ? 1 : weights[i]) * fp_weights[i];
     }
 
   }
@@ -202,7 +202,7 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
       _partition_contributions[0] = 0;
       for (size_t i = 0; i < parted_msa.part_count(); ++i)
       {
-        _partition_contributions[0] += weights[i] * fp_weights[i];
+        _partition_contributions[0] += (weights.empty() ? 1 : weights[i]) * fp_weights[i];
       }
 
     }
@@ -897,7 +897,7 @@ corax_partition_t *create_pll_partition(const Options &opts, const MSA &msa, con
                                ? part_region.length
                                : std::count_if(fp_weights.begin() + pstart,
                                                fp_weights.begin() + pstart + part_region.length,
-                                               [](uintVector::value_type w) -> bool { return w > 0; }
+                                               [](doubleVector::value_type w) -> bool { return w > 0; }
                                );
 
   unsigned int attrs = 0;
