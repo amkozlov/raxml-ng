@@ -102,7 +102,7 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
   else
   {
     _partition_contributions[0] = 0;
-    for (size_t i = 0; i < parted_msa.part_count(); ++i)
+    for (size_t i = 0; i < fp_weights.size(); ++i)
     {
       _partition_contributions[0] += (weights.empty() ? 1 : weights[i]) * fp_weights[i];
     }
@@ -196,17 +196,17 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
     params_to_optimize |= optimize_branches;
 
     if (fp_weights.empty())
-      _partition_contributions[0] = std::accumulate(weights.begin(), weights.end(), 0);
+      _partition_contributions[p] = std::accumulate(weights.begin(), weights.end(), 0);
     else
     {
       _partition_contributions[0] = 0;
-      for (size_t i = 0; i < parted_msa.part_count(); ++i)
+      for (size_t i = 0; i < fp_weights.size(); ++i)
       {
-        _partition_contributions[0] += (weights.empty() ? 1 : weights[i]) * fp_weights[i];
+        _partition_contributions[p] += (weights.empty() ? 1 : weights[i]) * fp_weights[i];
       }
 
     }
-    total_weight += _partition_contributions[0];
+    total_weight += _partition_contributions[p];
 
     PartitionAssignment::const_iterator part_range = part_assign.find(p);
     if (part_range != part_assign.end())

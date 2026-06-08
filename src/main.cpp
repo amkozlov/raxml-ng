@@ -1230,10 +1230,10 @@ void load_msa_weights(std::vector<doubleVector>& fp_site_weights, PartitionedMSA
         fclose(f);
         throw runtime_error("Invalid site weight entry found near: " + string(buf));
       }
-      else if (x < 0)
+      else if (x <= 0)
       {
         fclose(f);
-        throw runtime_error("Negative site weight found: " + to_string(x) +
+        throw runtime_error("Non-positive site weight found: " + to_string(x) +
                             " (at position " + to_string(w.size()+1) + ")");
       }
       else if (x > maxw)
