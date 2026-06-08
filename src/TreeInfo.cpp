@@ -102,6 +102,7 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
   else
   {
     _partition_contributions[0] = 0;
+    assert (!fp_weights.empty());
     for (size_t i = 0; i < fp_weights.size(); ++i)
     {
       _partition_contributions[0] += (weights.empty() ? 1 : weights[i]) * fp_weights[i];
@@ -199,7 +200,8 @@ void TreeInfo::init(const Options &opts, const Tree &tree, const PartitionedMSA 
       _partition_contributions[p] = std::accumulate(weights.begin(), weights.end(), 0);
     else
     {
-      _partition_contributions[0] = 0;
+      _partition_contributions[p] = 0;
+      assert (!fp_weights.empty());
       for (size_t i = 0; i < fp_weights.size(); ++i)
       {
         _partition_contributions[p] += (weights.empty() ? 1 : weights[i]) * fp_weights[i];
