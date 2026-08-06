@@ -12,7 +12,7 @@ AncestralProbStream& operator<<(AncestralProbStream& stream, const AncestralStat
   stream << "Node";
   if (num_parts > 1)
     stream << delim << "Part";
-  stream << delim << "Site" << delim << "State ";
+  stream << delim << "Site" << delim << "State";
 
   for (const auto& s: ancestral.state_names)
     stream << delim << "p_" << s;
