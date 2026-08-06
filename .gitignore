@@ -42,6 +42,7 @@ release/
 .settings/
 .vscode
 .devcontainer
+.idea/
 
 # python scripts
 *.py
