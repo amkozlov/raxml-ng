@@ -614,7 +614,8 @@ void TreeInfo::set_topology_constraint(const Tree &cons_tree)
 void TreeInfo::compute_ancestral(const AncestralStatesSharedPtr &ancestral,
                                  const PartitionAssignment &part_assign)
 {
-  corax_ancestral_t *pll_ancestral = corax_treeinfo_compute_ancestral(_pll_treeinfo);
+  //corax_ancestral_t *pll_ancestral = corax_treeinfo_compute_marginal_ancestral(_pll_treeinfo);
+  corax_ancestral_t *pll_ancestral = corax_treeinfo_compute_joint_ancestral(_pll_treeinfo);
 
   if (!pll_ancestral)
     coraxlib_check_error("Unable to compute ancestral states", true);
