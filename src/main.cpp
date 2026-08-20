@@ -3710,7 +3710,7 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
   if (opts.command == Command::ancestral || opts.command == Command::mutmap)
   {
     assert(!opts.use_pattern_compression);
-    treeinfo->compute_ancestral(instance.ancestral_states, part_assign);
+    treeinfo->compute_ancestral(instance.ancestral_states, part_assign, opts.ancestral_type);
     ParallelContext::thread_barrier();
   }
 }

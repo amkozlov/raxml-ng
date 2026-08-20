@@ -24,6 +24,7 @@ SupportMetricSet BS_METRICS_WITH_MSA_REPS   { BranchSupportMetric::fbp, BranchSu
                                               BranchSupportMetric::ic1, BranchSupportMetric::ica };
 
 Options::Options() : opt_version(RAXML_OPT_VERSION), cmdline(""), command(Command::none),
+ancestral_type(AncestralType::marginal),
 use_tip_inner(true), use_pattern_compression(true), use_prob_msa(false), use_rate_scalers(false),
 use_repeats(true), use_rba_partload(true), use_energy_monitor(true), use_old_constraint(false),
 use_spr_fastclv(true), use_bs_pars(true), use_par_pars(true), use_pythia(true), use_tree_streaming(false),

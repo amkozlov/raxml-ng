@@ -66,6 +66,7 @@ public:
   std::string cmdline;
 
   Command command;
+  AncestralType ancestral_type;
 
   bool use_tip_inner;
   bool use_pattern_compression;

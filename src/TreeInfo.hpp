@@ -121,7 +121,8 @@ public:
   double nni_round(nni_round_params &params);
 
   void compute_ancestral(const AncestralStatesSharedPtr &ancestral,
-                         const PartitionAssignment &part_assign);
+                         const PartitionAssignment &part_assign,
+                         AncestralType type = AncestralType::marginal);
 
   void sh_support(const sh_support_params &params, doubleVector &support_values);
 

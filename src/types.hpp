@@ -36,6 +36,12 @@ enum class StartingTree
   consensus
 };
 
+enum class AncestralType
+{
+  marginal = 0,
+  joint
+};
+
 enum class Command
 {
   none = 0,

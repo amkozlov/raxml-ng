@@ -757,7 +757,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         break;
 
       case 5: /* starting tree */
-        optarg_tree = strdup(optarg);
+        optarg_tree = optarg;
         break;
 
       case 6: /* set prefix for output files */
@@ -1374,6 +1374,16 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         opts.use_pattern_compression = false;
         opts.use_repeats = false;
         opts.use_tip_inner = true;
+        if (optarg)
+        {
+          if (strcasecmp(optarg, "marginal") == 0)
+            opts.ancestral_type = AncestralType::marginal;
+          else if (strcasecmp(optarg, "joint") == 0)
+            opts.ancestral_type = AncestralType::joint;
+          else
+            throw InvalidOptionValueException("Unknown ancestral reconstruction mode: " +
+                                              string(optarg));
+        }
         if (opts.precision.empty())
           opts.precision[LogElement::other] = 5;
         num_commands++;
@@ -1708,7 +1718,7 @@ void CommandLineParser::print_help()
             "  --rfdist                                   compute pair-wise Robinson-Foulds (RF) distances between trees\n"
             "  --consense [ STRICT | MR | MR<n> | MRE ]   build strict, majority-rule (MR) or extended MR (MRE) consensus tree (default: MR)\n"
             "                                             eg: --consense MR75 --tree bsrep.nw\n"
-            "  --ancestral                                ancestral state reconstruction at all inner nodes\n"
+            "  --ancestral [ marginal | joint ]           ancestral state reconstruction at all inner nodes (default: marginal)\n"
             "  --mutmap                                   map mutations to the tree branches\n"
             "  --sitelh                                   print per-site log-likelihood values\n"
             "  --pythia                                   compute and print Pythia MSA difficulty score\n"
