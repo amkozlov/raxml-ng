@@ -3346,7 +3346,14 @@ void print_final_output(const RaxmlInstance& instance, const CheckpointFile& che
       as.precision(logger().precision(LogElement::other));
       as << *instance.ancestral_states;
 
-      LOG_INFO << "Marginal ancestral probabilities saved to: " << sysutil_realpath(opts.asr_probs_file()) << endl;
+      if (opts.ancestral_type == AncestralType::marginal)
+      {
+        LOG_INFO << "Marginal ";
+      } else if (opts.ancestral_type == AncestralType::joint)
+      {
+        LOG_INFO << "Joint ";
+      }
+      LOG_INFO << "ancestral probabilities saved to: " << sysutil_realpath(opts.asr_probs_file()) << endl;
     }
 
     if (!opts.asr_states_file().empty())
