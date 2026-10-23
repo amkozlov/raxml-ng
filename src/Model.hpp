@@ -158,7 +158,7 @@ public:
     _alpha = value;
     /* IMPORTANT: re-compute per-category rates with the new alpha value */
     assert(_ratecat_rates.size() ==  _num_ratecats);
-    corax_compute_gamma_cats(_alpha, _num_ratecats, _ratecat_rates.data(), _gamma_mode);
+    corax_compute_gamma_cats(_alpha, _num_ratecats, _ratecat_rates.data(), _ratecat_weights.data(), _gamma_mode);
   };
   void pinv(double value) { _pinv = value; };
   void brlen_scaler(double value) { _brlen_scaler = value; };
