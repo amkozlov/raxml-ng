@@ -228,6 +228,14 @@ void PartitionedMSA::compress_patterns(bool store_backmap)
   }
 }
 
+void PartitionedMSA::set_id_weights()
+{
+  for (PartitionInfo& pinfo: _part_list)
+  {
+    pinfo.set_id_weights();
+  }
+}
+
 size_t PartitionedMSA::total_length() const
 {
   size_t sum = 0;
@@ -446,14 +454,14 @@ void AutoPartitioner::update_partition_ranges(PartitionedMSA& part_msa)
   if (part_msa.part_count() > 1)
   {
     for (std::vector<PartitionInfo>::iterator it = part_msa.part_list().begin(); it != part_msa.part_list().end();)
-    {   
-      
+    {
+
         if (it->range_string() == ""){
           it = part_msa.part_list().erase(it);
         }
         else
           ++it;
-      
+
     }
   }
 }

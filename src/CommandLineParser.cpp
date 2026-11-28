@@ -113,8 +113,9 @@ static struct option long_options[] =
   {"gamma-mode",         required_argument, nullptr, 0 },  /*  79 */
 
   {"autest",             optional_argument, nullptr, 0 },  /*  80 */
-  {"au-reps",            required_argument, nullptr, 0 },  /*  91 */
+  {"au-reps",            required_argument, nullptr, 0 },  /*  81 */
   {"au-cutoff",          required_argument, nullptr, 0 },  /*  82 */
+  {"bs-bayes",           optional_argument, nullptr, 0 },  /*  83 */
 
   { 0, 0, 0, 0 }
 };
@@ -284,6 +285,14 @@ void CommandLineParser::check_options(Options &opts)
     throw OptionException("Automatic model selection requires model and branch length optimization"
         " to be enabled,\n"
         "You can disable this check by adding the --force option, but ONLY if know what you are doing!\n");
+  }
+
+  if (opts.bayesian_bootstrap)
+  {
+    if (opts.use_pattern_compression || opts.use_pythia)
+    {
+      throw OptionException("Bayesian bootstrapping does not work with pattern compression and adaptive search!");
+    }
   }
 }
 
@@ -723,6 +732,7 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
   opts.bootstop_cutoff = RAXML_BOOTSTOP_CUTOFF;
   opts.bootstop_interval = RAXML_BOOTSTOP_INTERVAL;
   opts.bootstop_permutations = RAXML_BOOTSTOP_PERMUTES;
+  opts.bayesian_bootstrap = false;
 
   /* default: linked branch lengths */
   opts.brlen_linkage = CORAX_BRLEN_SCALED;
@@ -1721,6 +1731,15 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
                                             ", please provide a number between 0.0 and 1.0.");
         }
         break;
+      case 83: /* bayesian_bootstrap */
+        opts.bayesian_bootstrap = !optarg || (strcasecmp(optarg, "off") != 0);
+        if (opts.bayesian_bootstrap)
+        {
+          use_adaptive_search = false;
+          opts.use_pythia = false;
+          opts.use_pattern_compression = false;
+        }
+        break;
       default:
         throw  OptionException("Internal error in option parsing");
     }
@@ -1907,6 +1926,7 @@ void CommandLineParser::print_help()
             "                 ps  | pbs |                 ps = Parsimony support, pbs = Parsimony bootstrap support\n"
             "                 ic1 | ica                   ic1 = Internode certainty (most prevalent), ica = Internode certainty (all)\n"
             "                 tcf                         tcf = Tree concordance factor\n"
+            "  --bs-bayes     on | off                    use Bayesian approach for generating bootstrap replicates (default: OFF)\n"
             "  --bs-write-msa on | off                    write all bootstrap alignments (default: OFF)\n"
             "\n"
             "Statistical test options:\n"

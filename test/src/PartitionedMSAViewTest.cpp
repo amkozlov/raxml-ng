@@ -233,12 +233,12 @@ void view_weight_test_p1(bool compress)
   auto pmsa = part_msa_p1(compress);
   PartitionedMSAView vmsa(pmsa);
 
-  WeightVector w(pmsa.part_info(0).msa().length(), 1);
+  WeightVector w(pmsa.part_info(0).msa().length(), 1.);
 
   for (size_t s = 0; s < pmsa.part_info(0).msa().length(); ++s)
     w[s] = s % 5;
 
-  vmsa.site_weights(0, w);
+  vmsa.pattern_weights(0, w);
 
   auto total_sites = std::accumulate(w.begin(), w.end(), 0);
 
@@ -272,7 +272,7 @@ void view_weight_test_p3(bool compress)
     total_sites += std::accumulate(w.begin(), w.end(), 0);
   }
 
-  vmsa.site_weights(ww);
+  vmsa.pattern_weights(ww);
 
   EXPECT_EQ(false, vmsa.identity());
   EXPECT_EQ(0, vmsa.excluded_site_count());

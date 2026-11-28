@@ -158,7 +158,7 @@ PhylipStream& operator<<(PhylipStream& stream, const BootstrapMSA& bs_msa)
     fs << msa.taxon_names().at(i) << " ";
     for (size_t p = 0; p < msa.part_count(); ++p)
     {
-      const auto& w = bsrep.site_weights.at(p);
+      const auto& w = bsrep.uint_site_weights.at(p);
       const auto& m = msa.part_info(p).msa();
       const auto& seq = m.at(i);
 

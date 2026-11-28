@@ -149,6 +149,9 @@ struct RaxmlInstance
   vector<vector<doubleVector>> persite_loglh;      // per-tree -> per-partition -> per-site
   doubleVector sh_support_values;
 
+  /* external user-specified site weights (--site-weights option) */
+  BootstrapReplicate ext_site_weights;
+
   shared_ptr<DifficultyPredictor> msa_diff_predictor;
   shared_ptr<StoppingCriterion> stop_criterion;
 
@@ -198,7 +201,7 @@ void print_banner()
   LOG_INFO << "Contributors: Diego Darriba, Tomas Flouri, Benoit Morel, "
               "Sarah Lutteropp, Ben Bettisworth," << endl <<
               "              Julia Haag, Anastasis Togkousidis, Julius Wiegert, Christoph Stelz," << endl <<
-              "              Johannes Hengstler." << endl;
+              "              Johannes Hengstler, Luise Häuser." << endl;
   LOG_INFO << "Latest version: https://codeberg.org/amkozlov/raxml-ng" << endl;
   LOG_INFO << "Questions/problems/suggestions? "
               "Please visit: https://groups.google.com/forum/#!forum/raxml" << endl << endl;
@@ -1274,7 +1277,7 @@ void autotune_threads(RaxmlInstance& instance)
            << threads_per_worker << " thread(s)" << endl << endl;
 }
 
-void load_msa_weights(MSA& msa, const Options& opts)
+void load_msa_weights(BootstrapReplicate& site_weights, PartitionedMSA& parted_msa, const Options& opts)
 {
   /* load site weights from file */
   if (!opts.weights_file.empty())
@@ -1288,12 +1291,13 @@ void load_msa_weights(MSA& msa, const Options& opts)
     if (!f)
       throw runtime_error("Unable to open site weights file: " + opts.weights_file);
 
-    WeightVector w;
-    w.reserve(msa.length());
-    const auto maxw = std::numeric_limits<WeightVector::value_type>::max();
+    size_t num_sites = parted_msa.full_msa().length();
+    doubleVector w;
+    w.reserve(num_sites);
+    const auto maxw = std::numeric_limits<double>::max();
     int fres;
-    intmax_t x;
-    while ((fres = fscanf(f,"%jd", &x)) != EOF)
+    auto x = std::numeric_limits<double>::max();
+    while ((fres = fscanf(f,"%le", &x)) != EOF)
     {
       if (!fres)
       {
@@ -1316,18 +1320,37 @@ void load_msa_weights(MSA& msa, const Options& opts)
                             " (max: " + to_string(maxw) + ")");
       }
       else
-        w.push_back((WeightType) x);
+        w.push_back((double) x);
     }
     fclose(f);
 
-    if (w.size() != msa.length())
+    if (w.size() != num_sites)
     {
       throw runtime_error("Site weights file contains the wrong number of entries: " +
-                          to_string(w.size()) + " (expected: " + to_string(msa.length()) + ")" +
+                          to_string(w.size()) + " (expected: " + to_string(num_sites) + ")" +
                           "\nPlease check that this file contains one positive integer per site: "
                           + opts.weights_file);
     }
-    msa.weights(w);
+    const size_t p_count = parted_msa.part_count();
+
+
+    auto& wgt = site_weights.fp_site_weights;
+    wgt.clear();
+    wgt.reserve(p_count);
+
+    size_t s_offset = 0;
+
+    for (size_t p_index = 0; p_index < p_count; ++p_index)
+    {
+      const size_t s_count = parted_msa.part_info(p_index).stats().site_count;
+
+      wgt.emplace_back(
+          w.begin() + s_offset,
+          w.begin() + s_offset + s_count
+      );
+
+      s_offset += s_count;
+    }
   }
 }
 
@@ -1341,7 +1364,7 @@ void load_msa(RaxmlInstance& instance)
   /* load MSA */
   auto expected_data_type = parted_msa.model(0).data_type();
   auto msa = msa_load_from_file(opts.msa_file, opts.msa_format, opts, expected_data_type);
-  
+
   if (!msa.size())
     throw runtime_error("Alignment file is empty!");
 
@@ -1366,31 +1389,35 @@ void load_msa(RaxmlInstance& instance)
   if (!check_msa_global(msa, instance.opts))
     throw runtime_error("Alignment check failed (see details above)!");
 
-  load_msa_weights(msa, opts);
-
   parted_msa.full_msa(std::move(msa));
 
   LOG_VERB_TS << "Extracting partitions... " << endl;
 
   parted_msa.split_msa();
 
+  load_msa_weights(instance.ext_site_weights, parted_msa, opts);
+
   /* check alignment */
   if (!check_msa(instance))
     throw runtime_error("Alignment check failed (see details above)!");
 
   if (opts.use_pattern_compression)
-  { 
+  {
     LOG_VERB_TS << "Compressing alignment patterns... " << endl;
 
     // the overhead is rather small, but could be disabled via a cmdline flag if needed
     bool store_backmap = true;
-    
+
     parted_msa.compress_patterns(store_backmap);
 
     // temp workaround: since MSA pattern compression calls rand(), it will change all random
     // numbers generated afterwards. so just reset seed to the initial value to ensure that
     // starting trees, BS replicates etc. are the same regardless whether pat.comp is ON or OFF
     srand(opts.random_seed);
+  }
+  else
+  {
+    parted_msa.set_id_weights();
   }
 
 //  if (parted_msa.part_count() > 1)
@@ -1613,12 +1640,15 @@ Tree generate_tree(const RaxmlInstance& instance, StartingTree type, unsigned in
       unsigned int score;
       unique_ptr<ParsimonyMSA> bs_pmsa;
 
-      if (bootstrap)
+      /* in non-bayesian bootstrapping mode (with integer site weights),
+       * we generate parsimony tree from the re-sampled replicate MSA */
+      if (bootstrap && !instance.opts.bayesian_bootstrap)
       {
         BootstrapGenerator bg;
-        auto bsrep = bg.generate(*instance.parted_msa, random_seed);
+        auto bsrep = bg.generate(*instance.parted_msa, random_seed, false);
+
         bs_pmsa.reset(new ParsimonyMSA(instance.parted_msa, instance.opts.simd_arch,
-                                       false, false, bsrep.site_weights));
+                                       false, false, bsrep.uint_site_weights));
       }
 
       const ParsimonyMSA& pars_msa = bs_pmsa ? *bs_pmsa.get() : *instance.parted_msa_parsimony.get();
@@ -2161,7 +2191,7 @@ void balance_load(RaxmlInstance& instance)
   LOG_VERB << endl << instance.proc_part_assign;
 }
 
-PartitionAssignmentList balance_load(RaxmlInstance& instance, WeightVectorList part_site_weights)
+PartitionAssignmentList balance_load(RaxmlInstance& instance, const BootstrapReplicate& bsrep)
 {
   /* This function is used to re-distribute sites across processes for each bootstrap replicate.
    * Since during bootstrapping alignment sites are sampled with replacement, some sites will be
@@ -2170,11 +2200,14 @@ PartitionAssignmentList balance_load(RaxmlInstance& instance, WeightVectorList p
    * that are not present in BS replicate (i.e., have weight of 0 in part_site_weights).
    * */
 
-  PartitionAssignmentList assign_list;
-  PartitionAssignment part_sizes;
+  const auto& part_site_weights = bsrep.uint_site_weights;
   WeightVectorList comp_pos_map(part_site_weights.size());
 
+  assert(!part_site_weights.empty());
+
   /* init list of partition sizes */
+  PartitionAssignmentList assign_list;
+  PartitionAssignment part_sizes;
   size_t i = 0;
   for (auto const& weights: part_site_weights)
   {
@@ -2190,7 +2223,7 @@ PartitionAssignmentList balance_load(RaxmlInstance& instance, WeightVectorList p
 
     LOG_DEBUG << "Partition #" << i << ": " << comp_pos_map[i].size() << endl;
 
-    /* add compressed partition length to the */
+    /* add compressed partition length to the list */
     part_sizes.assign_sites(i, 0, comp_pos_map[i].size(),
                             instance.parted_msa->model(i).clv_entry_size());
     ++i;
@@ -2320,7 +2353,7 @@ void generate_bootstraps(RaxmlInstance& instance, const CheckpointFile& checkp)
   //      if (b < checkp.bs_trees.size())
   //        continue;
 
-        instance.bs_reps.emplace_back(bg.generate(*instance.parted_msa, seeds[b]));
+        instance.bs_reps.emplace_back(bg.generate(*instance.parted_msa, seeds[b], instance.opts.bayesian_bootstrap));
       }
     }
 
@@ -3366,7 +3399,7 @@ void print_final_output(const RaxmlInstance& instance, const CheckpointFile& che
 
   if (opts.command == Command::bsmsa || opts.write_bs_msa)
   {
-    if (!opts.bootstrap_msa_file(1).empty())
+    if (!opts.bootstrap_msa_file(1).empty() && !opts.bayesian_bootstrap)
     {
       PartitionedMSAView bs_msa_view(instance.parted_msa);
 
@@ -3374,16 +3407,16 @@ void print_final_output(const RaxmlInstance& instance, const CheckpointFile& che
 
       // Figure out how many bs msa to write out, max
       auto max_bs_trees = opts.write_bs_msa ? checkp.bs_trees.size() : opts.num_bootstraps;
-        
+
       size_t bsnum = 0;
       for (const auto& bsrep: instance.bs_reps)
       {
         bsnum++;
         PhylipStream ps(opts.bootstrap_msa_file(bsnum));
 
-        bs_msa_view.site_weights(bsrep.site_weights);
+        bs_msa_view.pattern_weights(bsrep.uint_site_weights);
         ps << bs_msa_view;
-          
+
         // We've reached max number of bootstrap msa to write out
         if (bsnum >= max_bs_trees)
           break;
@@ -3760,28 +3793,29 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
   ParallelContext::thread_barrier();
   for (auto start_tree_num: worker.start_trees)
   {
+    assert(start_tree_num <= instance.start_trees.size());
     const auto& tree = instance.start_trees.at(start_tree_num-1);
     assert(!tree.empty());
 
     if (ckp_tree_index == start_tree_num)
     {
       // restore search state from checkpoint (tree + model params)
-      treeinfo.reset(new TreeInfo(opts, checkp.tree, master_msa,
-                                  instance.tip_msa_idmap, part_assign));
+      treeinfo.reset(new TreeInfo(opts, checkp.tree, master_msa, instance.tip_msa_idmap,
+                                  part_assign, instance.ext_site_weights));
       assign_models(*treeinfo, checkp);
     }
     else
     {
       if (ParallelContext::group_master_thread())
         checkp.tree_index = start_tree_num;
-      treeinfo.reset(new TreeInfo(opts, tree, master_msa, instance.tip_msa_idmap, part_assign));
+      treeinfo.reset(new TreeInfo(opts, tree, master_msa, instance.tip_msa_idmap,
+                                  part_assign, instance.ext_site_weights));
     }
-
     treeinfo->set_topology_constraint(instance.constraint_tree);
 
     auto log_level = instance.start_trees.size() > 1 ? LogLevel::result : LogLevel::info;
     Optimizer optimizer(opts);
-    
+
     if (instance.stop_criterion)
     {
       instance.stop_criterion->initialize_persite_lnl_vectors(treeinfo.get());
@@ -3858,6 +3892,9 @@ void thread_infer_ml(RaxmlInstance& instance, CheckpointManager& cm)
 
 void thread_infer_sh(RaxmlInstance& instance, CheckpointManager& cm)
 {
+  if (instance.opts.bayesian_bootstrap)
+    throw runtime_error("Bayesian bootstrap not supported with SH-aLRT!");
+
   auto const& opts = instance.opts;
   auto const& master_msa = *instance.parted_msa;
 
@@ -3898,10 +3935,12 @@ void thread_infer_sh(RaxmlInstance& instance, CheckpointManager& cm)
   sh_params.lh_epsilon = opts.nni_epsilon;
   for (size_t i = 0; i < bsnum; ++i)
   {
+    const auto& wgt = instance.bs_reps[i].uint_site_weights;
+    assert(!wgt.empty());
     for (const auto& pa: part_assign)
     {
-      auto wgt = instance.bs_reps[i].site_weights[pa.part_id].data();
-      sh_params.bsrep_site_weights[i * partnum + pa.part_id] =  wgt + pa.start;
+      assert(pa.part_id <= wgt.size());
+      sh_params.bsrep_site_weights[i * partnum + pa.part_id] = wgt[pa.part_id].data() + pa.start;
     }
   }
 
@@ -4027,7 +4066,7 @@ void thread_infer_bootstrap(RaxmlInstance& instance, CheckpointManager& cm)
       {
         auto bs_seed = instance.bs_seeds.at(*bs_num - 1);
         worker.cur_bs_start_tree = generate_tree(instance, start_tree_type, bs_seed);
-        worker.cur_bs_rep = bg.generate(*instance.parted_msa, bs_seed);
+        worker.cur_bs_rep = bg.generate(*instance.parted_msa, bs_seed, instance.opts.bayesian_bootstrap);
       }
       else
       {
@@ -4038,19 +4077,21 @@ void thread_infer_bootstrap(RaxmlInstance& instance, CheckpointManager& cm)
     ParallelContext::thread_barrier();
 
     // rebalance sites
-    if (ParallelContext::group_master_thread())
+    if (ParallelContext::group_master_thread() && !opts.bayesian_bootstrap)
     {
-      worker.proc_part_assign = balance_load(instance, worker.cur_bs_rep.site_weights);
+      worker.proc_part_assign = balance_load(instance, worker.cur_bs_rep);
     }
     ParallelContext::thread_barrier();
 
-    auto const& bs_part_assign = worker.proc_part_assign.at(ParallelContext::local_proc_id());
+    auto const& proc_part_assign = !worker.proc_part_assign.empty() ? worker.proc_part_assign :
+                                                                      instance.proc_part_assign;
+    auto const& bs_part_assign = proc_part_assign.at(ParallelContext::local_proc_id());
 
     if (ckp_tree_index == *bs_num)
     {
       // restore search state from checkpoint (tree + model params)
       treeinfo.reset(new TreeInfo(opts, checkp.tree, master_msa, instance.tip_msa_idmap,
-                                  bs_part_assign, worker.cur_bs_rep .site_weights));
+                                  bs_part_assign, worker.cur_bs_rep));
       assign_models(*treeinfo, checkp);
     }
     else
@@ -4061,13 +4102,13 @@ void thread_infer_bootstrap(RaxmlInstance& instance, CheckpointManager& cm)
       {
         /* rapid bootstrap: reuse topology+model params from previous replicate */
         treeinfo.reset(new TreeInfo(opts, checkp.tree, master_msa, instance.tip_msa_idmap,
-                                    bs_part_assign, worker.cur_bs_rep .site_weights));
+                                    bs_part_assign, worker.cur_bs_rep));
         assign_models(*treeinfo, checkp);
       }
       else
       {
         treeinfo.reset(new TreeInfo(opts, worker.cur_bs_start_tree, master_msa, instance.tip_msa_idmap,
-                                    bs_part_assign, worker.cur_bs_rep .site_weights));
+                                    bs_part_assign, worker.cur_bs_rep));
       }
     }
 
@@ -4211,7 +4252,7 @@ void master_main(RaxmlInstance& instance, CheckpointManager& cm)
     instance.resumed_from_checkpoint = true;
   }
 
-  // load MSA  
+  // load MSA
   load_parted_msa(instance);
   assert(instance.parted_msa);
   auto& parted_msa = *instance.parted_msa;
@@ -4287,7 +4328,7 @@ void master_main(RaxmlInstance& instance, CheckpointManager& cm)
   ParallelContext::init_pthreads(opts, std::bind(thread_main,
                                                 std::ref(instance),
                                                 std::ref(cm)));
-  
+
   /* init workers */
   assert(opts.num_workers > 0);
   for (size_t i = 0; i < ParallelContext::num_local_groups(); ++i)
@@ -4389,7 +4430,7 @@ int clean_exit(int retval)
 int internal_main(int argc, char** argv, void* comm)
 {
   int retval = EXIT_SUCCESS;
-  
+
   {
     RaxmlInstance instance;
     auto& opts = instance.opts;
@@ -4664,7 +4705,7 @@ int internal_main(int argc, char** argv, void* comm)
       retval = EXIT_FAILURE;
     }
   }
-  
+
   return clean_exit(retval);
 }
 

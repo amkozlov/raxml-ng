@@ -46,6 +46,7 @@ public:
 
   void append(const std::string& sequence, const std::string& header = "");
   void compress_patterns(const corax_state_t * charmap, bool store_backmap = false);
+  void set_id_weights();
 
   bool empty() const { return _sequences.empty(); }
   size_t size() const { return _sequences.size(); }

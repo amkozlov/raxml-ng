@@ -6,6 +6,7 @@
 #include "Options.hpp"
 #include "AncestralStates.hpp"
 #include "loadbalance/PartitionAssignment.hpp"
+#include "bootstrap/BootstrapGenerator.hpp"
 
 struct spr_round_params
 {
@@ -42,7 +43,7 @@ struct sh_support_params
   double tolerance;
   double lh_epsilon;
   double sh_epsilon;
-  std::vector<unsigned int *> bsrep_site_weights;
+  std::vector<const unsigned int *> bsrep_site_weights;
 
   sh_support_params(size_t bsnum, size_t partnum) :
     num_bootstraps((unsigned int) bsnum),
@@ -55,14 +56,14 @@ struct sh_support_params
 class TreeInfo
 {
 public:
-  TreeInfo (const Options &opts, const Tree& tree, const PartitionedMSA& parted_msa,
-            const IDVector& tip_msa_idmap, const PartitionAssignment& part_assign,
+  TreeInfo (const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
+            const IDVector &tip_msa_idmap, const PartitionAssignment &part_assign,
             const Model *override_model = nullptr);
 
   /* with custom site weights, e.g. for bootstrapping */
-  TreeInfo (const Options &opts, const Tree& tree, const PartitionedMSA& parted_msa,
-            const IDVector& tip_msa_idmap, const PartitionAssignment& part_assign,
-            const std::vector<uintVector>& site_weights);
+  TreeInfo (const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
+            const IDVector &tip_msa_idmap, const PartitionAssignment &part_assign,
+            const BootstrapReplicate &site_weights);
 
   /* with single partition only, for modeltesting */
   TreeInfo(const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
@@ -147,11 +148,11 @@ private:
 
   void init(const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
             const IDVector &tip_msa_idmap, const PartitionAssignment &part_assign,
-            const std::vector<uintVector> &site_weights, const Model *override_model);
+            const BootstrapReplicate &site_weights, const Model *override_model);
 
   void init(const Options &opts, const Tree &tree, const PartitionedMSA &parted_msa,
             const IDVector &tip_msa_idmap, const PartitionAssignment &part_assign,
-            const std::vector<uintVector> &site_weights, size_t single_partition_id, const Model &model);
+            const BootstrapReplicate &site_weights, size_t single_partition_id, const Model &model);
 
   void assert_lh_improvement(double old_lh, double new_lh, const std::string& where = "");
 };
@@ -165,6 +166,7 @@ void assign_models(TreeInfo &treeinfo, const ModelMap &models);
 
 corax_partition_t *create_pll_partition(const Options &opts, const MSA &msa, const Model &model,
                                         const IDVector &tip_msa_idmap,
-                                        const PartitionRange &part_region, const uintVector &weights);
+                                        const PartitionRange &part_region, const uintVector &weights,
+                                        const doubleVector &fp_weights);
 
 #endif /* RAXML_TREEINFO_HPP_ */

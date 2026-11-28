@@ -93,6 +93,11 @@ void PartitionInfo::compress_patterns(bool store_backmap)
   _msa.compress_patterns(model().charmap(), store_backmap);
 }
 
+void PartitionInfo::set_id_weights()
+{
+  _msa.set_id_weights();
+}
+
 corax_msa_stats_t * PartitionInfo::compute_stats(unsigned long stats_mask) const
 {
   const unsigned int * weights = _msa.weights().empty() ? nullptr : _msa.weights().data();
