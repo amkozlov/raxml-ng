@@ -1073,6 +1073,14 @@ void check_options_early(Options& opts)
              << endl << endl;
   }
 
+  if (!opts.constraint_tree_file.empty() &&
+        (opts.allgap_seqs_action != AbnormalSequenceAction::keep ||
+         opts.dup_seqs_action != AbnormalSequenceAction::keep))
+  {
+    throw runtime_error("Duplicate and all-gap sequences must be kept if the constraint tree is specified!\n"
+                        "HINT:  Add '--extra seq-allgap-keep,seq-dup-keep'\n");
+  }
+
 }
 
 void check_options(RaxmlInstance& instance)
