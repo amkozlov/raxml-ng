@@ -30,8 +30,7 @@ public:
 private:
   WeightVector generate(const MSA& msa, RandomGenerator& gen);
   doubleVector generate_bayesian(const MSA& msa, RandomGenerator& gen);
-//  doubleVector generate(const MSA& msa, RandomGenerator& gen, bool bayesian);
-  doubleVector dirichlet(unsigned int n_sites);
+  doubleVector dirichlet(unsigned int n_sites, RandomGenerator& gen);
 };
 
 #endif /* RAXML_BOOTSTRAP_BOOTSTRAPGENERATOR_HPP_ */

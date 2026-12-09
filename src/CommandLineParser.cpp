@@ -286,14 +286,6 @@ void CommandLineParser::check_options(Options &opts)
         " to be enabled,\n"
         "You can disable this check by adding the --force option, but ONLY if know what you are doing!\n");
   }
-
-  if (opts.bayesian_bootstrap)
-  {
-    if (opts.use_pattern_compression || opts.use_pythia)
-    {
-      throw OptionException("Bayesian bootstrapping does not work with pattern compression and adaptive search!");
-    }
-  }
 }
 
 void CommandLineParser::compute_num_searches(Options &opts)
@@ -1733,12 +1725,6 @@ void CommandLineParser::parse_options(int argc, char** argv, Options &opts)
         break;
       case 83: /* bayesian_bootstrap */
         opts.bayesian_bootstrap = !optarg || (strcasecmp(optarg, "off") != 0);
-        if (opts.bayesian_bootstrap)
-        {
-          use_adaptive_search = false;
-          opts.use_pythia = false;
-          opts.use_pattern_compression = false;
-        }
         break;
       default:
         throw  OptionException("Internal error in option parsing");

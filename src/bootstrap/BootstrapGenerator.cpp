@@ -30,6 +30,25 @@ void BootstrapReplicate::convert_fp_to_uint()
   }
 }
 
+template<typename T>
+static T compress_weights(unsigned int comp_len, const WeightVector& msa_weights,
+                          const T& rep_weights)
+{
+  T result(comp_len, 0);
+
+  assert(!msa_weights.empty());
+
+  unsigned int pos = 0;
+  for (unsigned int i = 0; i < comp_len; ++i)
+  {
+    for (unsigned int j = 0; j < msa_weights[i]; ++j)
+      result[i] += rep_weights[pos++];
+  }
+
+  return result;
+}
+
+
 BootstrapGenerator::BootstrapGenerator ()
 {
   // TODO Auto-generated constructor stub
@@ -94,21 +113,7 @@ WeightVector BootstrapGenerator::generate(const MSA& msa, RandomGenerator& gen)
   if (orig_len == comp_len)
     return w_buf;
   else
-  {
-    WeightVector result(comp_len, 0);
-    auto orig_weights = msa.weights();
-
-    assert(!orig_weights.empty());
-
-    unsigned int pos = 0;
-    for (unsigned int i = 0; i < comp_len; ++i)
-    {
-      for (unsigned int j = 0; j < orig_weights[i]; ++j)
-        result[i] += w_buf[pos++];
-    }
-
-    return result;
-  }
+    return compress_weights(comp_len, msa.weights(), w_buf);
 }
 
 doubleVector BootstrapGenerator::generate_bayesian(const MSA& msa, RandomGenerator& gen)
@@ -116,25 +121,27 @@ doubleVector BootstrapGenerator::generate_bayesian(const MSA& msa, RandomGenerat
   unsigned int orig_len = (unsigned int) msa.num_sites();
   unsigned int comp_len = (unsigned int) msa.length();
 
-  /* can we use pattern compression with Bayesian bootstrap? */
-  assert(orig_len == comp_len);
+  doubleVector w_buf = dirichlet(orig_len, gen);
 
-  doubleVector w_buf = dirichlet(orig_len);
-
-  return w_buf;
+  if (orig_len == comp_len)
+    return w_buf;
+  else
+    return compress_weights(comp_len, msa.weights(), w_buf);
 }
 
-doubleVector BootstrapGenerator::dirichlet(unsigned int n_sites)
+doubleVector BootstrapGenerator::dirichlet(unsigned int n_sites, RandomGenerator& gen)
 {
   doubleVector weights(n_sites, 0.0);
   doubleVector intervals(n_sites + 1, 0.0);
+
+  std::uniform_int_distribution<unsigned int> distr(1, RAND_MAX-1);
 
   assert(n_sites > 2);
 
   intervals[1] = 1.0;
 
   for(unsigned int i = 2; i < n_sites+1; i++){
-    intervals[i] = (double)(rand()) / RAND_MAX;
+    intervals[i] = (double)(distr(gen)) / RAND_MAX;
   }
 
   sort(intervals.begin(), intervals.end());
