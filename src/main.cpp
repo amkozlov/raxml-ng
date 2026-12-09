@@ -1299,7 +1299,7 @@ void load_msa_weights(BootstrapReplicate& site_weights, PartitionedMSA& parted_m
     if (!f)
       throw runtime_error("Unable to open site weights file: " + opts.weights_file);
 
-    size_t num_sites = parted_msa.full_msa().length();
+    size_t num_sites = parted_msa.total_sites();
     doubleVector w;
     w.reserve(num_sites);
     const auto maxw = std::numeric_limits<double>::max();
@@ -1344,21 +1344,24 @@ void load_msa_weights(BootstrapReplicate& site_weights, PartitionedMSA& parted_m
 
     auto& wgt = site_weights.fp_site_weights;
     wgt.clear();
-    wgt.reserve(p_count);
+    wgt.resize(p_count);
 
-    size_t s_offset = 0;
-
+    /* allocate per-partition weight vectors */
     for (size_t p_index = 0; p_index < p_count; ++p_index)
     {
-      const size_t s_count = parted_msa.part_info(p_index).stats().site_count;
-
-      wgt.emplace_back(
-          w.begin() + s_offset,
-          w.begin() + s_offset + s_count
-      );
-
-      s_offset += s_count;
+      const size_t s_count = parted_msa.part_info(p_index).length();
+      wgt[p_index].resize(s_count, 0.);
     }
+
+    /* aggregate external per-site weights according to pattern weights in compressed MSA  */
+    size_t gsid = 0;  // global site ID in the uncompressed MSA
+    for (const auto& coord: parted_msa.full_to_parted_sitemap())
+    {
+      /* coord.first = partition, coord.second = site (pattern) within partition */
+      wgt[coord.first][coord.second] += w[gsid];
+      ++gsid;
+    }
+
   }
 }
 
@@ -1403,8 +1406,6 @@ void load_msa(RaxmlInstance& instance)
 
   parted_msa.split_msa();
 
-  load_msa_weights(instance.ext_site_weights, parted_msa, opts);
-
   /* check alignment */
   if (!check_msa(instance))
     throw runtime_error("Alignment check failed (see details above)!");
@@ -1423,10 +1424,8 @@ void load_msa(RaxmlInstance& instance)
     // starting trees, BS replicates etc. are the same regardless whether pat.comp is ON or OFF
     srand(opts.random_seed);
   }
-  else
-  {
-    parted_msa.set_id_weights();
-  }
+
+  load_msa_weights(instance.ext_site_weights, parted_msa, opts);
 
 //  if (parted_msa.part_count() > 1)
 //    instance.terrace_wrapper.reset(new TerraceWrapper(parted_msa));
