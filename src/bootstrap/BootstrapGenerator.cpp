@@ -134,19 +134,20 @@ doubleVector BootstrapGenerator::dirichlet(unsigned int n_sites, RandomGenerator
   doubleVector weights(n_sites, 0.0);
   doubleVector intervals(n_sites + 1, 0.0);
 
-  std::uniform_int_distribution<unsigned int> distr(1, RAND_MAX-1);
+  double eps = 1e-15;
+  std::uniform_real_distribution<double> distr(eps, 1.0-eps);
 
   assert(n_sites > 2);
 
   intervals[1] = 1.0;
 
-  for(unsigned int i = 2; i < n_sites+1; i++){
-    intervals[i] = (double)(distr(gen)) / RAND_MAX;
+  for(unsigned int i = 2; i < n_sites+1; i++) {
+    intervals[i] = distr(gen);
   }
 
   sort(intervals.begin(), intervals.end());
 
-  for(unsigned int i = 1; i < n_sites+1; i++){
+  for(unsigned int i = 1; i < n_sites+1; i++) {
     weights[i-1] = n_sites * (intervals[i] - intervals[i-1]);
   }
 

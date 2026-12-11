@@ -253,6 +253,9 @@ void init_part_info(RaxmlInstance& instance)
     if (opts.command == Command::sitelh &&  RBAStream::rba_version(opts.msa_file) < 5)
       throw runtime_error("RBA file version too old and can't be used with --sitelh command.");
 
+    if (!opts.weights_file.empty() &&  RBAStream::rba_version(opts.msa_file) < 5)
+      throw runtime_error("RBA file version too old and can't be used with --site-weights option.");
+
     if (!opts.model_file.empty() && !opts.auto_model())
     {
       LOG_WARN <<
@@ -609,7 +612,8 @@ bool check_msa(RaxmlInstance& instance)
       {
         total_gap_cols += stats->gap_cols_count;
         std::vector<size_t> gap_cols(stats->gap_cols, stats->gap_cols + stats->gap_cols_count);
-        if (gap_cols.size() < pinfo.msa().length() && opts.command != Command::sitelh)
+        if (gap_cols.size() < pinfo.msa().length() && opts.command != Command::sitelh &&
+            opts.weights_file.empty())
         {
           /* Normally, we just remove all-gap columns immediately */
           pinfo.msa().remove_sites(gap_cols);
@@ -618,6 +622,7 @@ bool check_msa(RaxmlInstance& instance)
         {
           /* Special case: partition consists of all-gap columns only (no informative sites) ->
            * remove all-gap partition from the .reduced file, BUT keep it for the current run.
+           * Same with --sitelh command or if we have a user-specified per-site weights file.
            * NOTE: all gap columns will be compressed into a single pattern -> no performance loss */
           parted_msa_view.exclude_sites(part_num, gap_cols);
         }
@@ -1292,9 +1297,6 @@ void load_msa_weights(BootstrapReplicate& site_weights, PartitionedMSA& parted_m
   {
     LOG_VERB_TS << "Loading site weights... " << endl;
 
-    /* RBA file contains collapsed site weights -> not compatible with weights file! */
-    assert(opts.msa_format != FileFormat::binary);
-
     FILE* f = fopen(opts.weights_file.c_str(), "r");
     if (!f)
       throw runtime_error("Unable to open site weights file: " + opts.weights_file);
@@ -1341,10 +1343,11 @@ void load_msa_weights(BootstrapReplicate& site_weights, PartitionedMSA& parted_m
     }
     const size_t p_count = parted_msa.part_count();
 
-
     auto& wgt = site_weights.fp_site_weights;
     wgt.clear();
     wgt.resize(p_count);
+
+    LOG_DEBUG_TS << "Re-mapping site weights to compressed patterns... " << endl;
 
     /* allocate per-partition weight vectors */
     for (size_t p_index = 0; p_index < p_count; ++p_index)
@@ -1353,9 +1356,13 @@ void load_msa_weights(BootstrapReplicate& site_weights, PartitionedMSA& parted_m
       wgt[p_index].resize(s_count, 0.);
     }
 
+    LOG_DEBUG_TS << "Aggregate site weights... " << endl;
+
     /* aggregate external per-site weights according to pattern weights in compressed MSA  */
+    const auto& full_to_parted_sitemap = parted_msa.full_to_parted_sitemap();
+    assert(full_to_parted_sitemap.size() == num_sites);
     size_t gsid = 0;  // global site ID in the uncompressed MSA
-    for (const auto& coord: parted_msa.full_to_parted_sitemap())
+    for (const auto& coord: full_to_parted_sitemap)
     {
       /* coord.first = partition, coord.second = site (pattern) within partition */
       wgt[coord.first][coord.second] += w[gsid];
@@ -1424,8 +1431,6 @@ void load_msa(RaxmlInstance& instance)
     // starting trees, BS replicates etc. are the same regardless whether pat.comp is ON or OFF
     srand(opts.random_seed);
   }
-
-  load_msa_weights(instance.ext_site_weights, parted_msa, opts);
 
 //  if (parted_msa.part_count() > 1)
 //    instance.terrace_wrapper.reset(new TerraceWrapper(parted_msa));
@@ -2168,6 +2173,8 @@ void load_parted_msa(RaxmlInstance& instance)
 
   if (instance.opts.msa_format != FileFormat::binary)
     load_msa(instance);
+
+  load_msa_weights(instance.ext_site_weights, *instance.parted_msa, instance.opts);
 
   // use MSA sequences IDs as "normalized" tip IDs in all trees
   instance.tip_id_map = instance.parted_msa->taxon_id_map();
@@ -3311,6 +3318,11 @@ void print_final_output(const RaxmlInstance& instance, const CheckpointFile& che
           metric_name = "Internode certainty All (ICA)";
         else if (it.first == BranchSupportMetric::tcf)
           metric_name = "Tree concordance factor (TCF)";
+
+        if (opts.bayesian_bootstrap && opts.command != Command::support &&
+            (it.first == BranchSupportMetric::fbp || it.first == BranchSupportMetric::rbs ||
+             it.first == BranchSupportMetric::tbe || it.first == BranchSupportMetric::tcf))
+          metric_name = "Bayesian " + metric_name;
 
         if (it.first == BranchSupportMetric::ic1 || it.first == BranchSupportMetric::ica)
         {

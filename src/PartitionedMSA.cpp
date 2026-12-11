@@ -65,7 +65,7 @@ void PartitionedMSA::set_taxon_names(const NameList& taxon_names)
 
 uintVector PartitionedMSA::get_site_part_assignment() const
 {
-  const size_t full_len = _full_msa.length();
+  const size_t full_len = _full_msa.length() ? _full_msa.length() : total_sites();
   uintVector spa(full_len);
 
   unsigned int p = 0;
