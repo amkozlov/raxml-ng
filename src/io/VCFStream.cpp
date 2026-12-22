@@ -27,8 +27,8 @@ struct SNVRecord
   string snv_name;
 
   unsigned int al_count;
-  int al_names[4];
-  corax_state_t al_states[4];
+  int al_names[5];
+  corax_state_t al_states[5];
 
   unsigned int pl_per_sample;
   int pl_d10_map[10];
@@ -67,7 +67,7 @@ int gt16_to_stateid[4][4] =  { {0,  4,  5,  6},    /* A  */
 
 
 #ifdef _RAXML_VCF_DEBUG
-static const char gt4_inv_map[][3] = {"A", "C", "G", "T"};
+static const char gt4_inv_map[][3] = {"A", "C", "G", "T", "-"};
 static const char gt10_inv_map[][3] = {"AA", "CC", "GG", "TT", "AC", "AG", "AT", "CG", "CT", "GT"};
 static const char gt16_inv_map[][3] = {"AA", "CC", "GG", "TT", "AC", "AG", "AT", "CG", "CT", "GT",
                                                                "CA", "GA", "TA", "GC", "TC", "TG"};
@@ -128,11 +128,28 @@ static size_t get_snv_count(const char * fname)
   {
     bcf_hdr_t * hdr = bcf_hdr_read(fp);
     bcf1_t    * rec = bcf_init1();
-    while (bcf_read1(fp, hdr, rec) >= 0)
+
+    if (!hdr)
+      throw runtime_error("Invalid VCF header (see error messages above)!");
+
+    int ret = 0;
+    while ((ret = bcf_read1(fp, hdr, rec)) >= 0)
       snv_count++;
+
+    string errmsg;
+    if (ret < -1)
+    {
+      char errbuf[1025];
+      errmsg = "VCF parsing error (line #" + to_string(fp->lineno) + "): "
+                                           + string(bcf_strerror(ret, errbuf, 1024));
+    }
+
     bcf_destroy1(rec);
     bcf_hdr_destroy(hdr);
     hts_close(fp);
+
+    if (!errmsg.empty())
+      throw runtime_error(errmsg);
   }
   return snv_count;
 }
@@ -219,13 +236,22 @@ static void init_pl_d10_map(SNVRecord& snv)
   {
     for (k = 0; k <= i; ++k)
     {
-      int c1 = CORAX_STATE_CTZ(snv.al_states[k]);
-      int c2 = CORAX_STATE_CTZ(snv.al_states[i]);
-      int d10 = CORAX_STATE_CTZ(corax_map_gt10[(int) gt10_to_char[c1][c2]]);
-      snv.pl_d10_map[g++] = d10;
+      int a1 = snv.al_states[k];
+      int a2 = snv.al_states[i];
+
+      if (CORAX_STATE_POPCNT(a1) == 1 && CORAX_STATE_POPCNT(a2) == 1)
+      {
+        int c1 = CORAX_STATE_CTZ(a1);
+        int c2 = CORAX_STATE_CTZ(a2);
+        int d10 = CORAX_STATE_CTZ(corax_map_gt10[(int) gt10_to_char[c1][c2]]);
+        snv.pl_d10_map[g] = d10;
+
 #ifdef _RAXML_VCF_DEBUG
       printf("%s ", gt10_inv_map[d10]);
 #endif
+      }
+
+      g++;
     }
   }
 
@@ -243,7 +269,7 @@ static void read_snv_fixed(SNVRecord& snv, bcf_hdr_t * hdr, bcf1_t * rec)
 
   snv.al_count = rec->n_allele;
   snv.pl_per_sample = snv.al_count * (snv.al_count + 1) / 2;
-  if (snv.al_count > 4)
+  if (snv.al_count > 5)
    snv.error("Wrong number of alleles (" + to_string(snv.al_count) + ")");
 
   snv.snv_name = strlen(rec->d.id) > 1 ? rec->d.id : string(chr) + ":" + to_string(pos);
@@ -251,8 +277,8 @@ static void read_snv_fixed(SNVRecord& snv, bcf_hdr_t * hdr, bcf1_t * rec)
   LOG_DEBUG << "SNV: " << snv.snv_name << endl;
 #endif
 
-  for (i = 0; i < 4; ++i)
-    snv.al_names[i] = '-';
+  for (i = 0; i < 5; ++i)
+    snv.al_names[i] = gap_char;
   for (i = 0; i < rec->n_allele; ++i)
   {
     if (strlen(rec->d.allele[i]) != 1 || !strchr(supported_alleles, rec->d.allele[i][0]))
@@ -263,7 +289,7 @@ static void read_snv_fixed(SNVRecord& snv, bcf_hdr_t * hdr, bcf1_t * rec)
 
 // printf("alleles: %c %c %c %c\n", snv.al_names[0], snv.al_names[1], snv.al_names[2], snv.al_names[3]);
 
-  for (i = 0; i < 4; ++i)
+  for (i = 0; i < 5; ++i)
     snv.al_states[i] = 0;
   for (i = 0; i < snv.al_count; ++i)
     snv.al_states[i] = corax_map_nt[snv.al_names[i]];
@@ -382,7 +408,7 @@ static void read_snv_sample_data(SNVRecord& snv, bcf_hdr_t * hdr, bcf1_t * rec,
   }
 }
 
-void set_g10_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
+int set_g10_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
 {
   auto site_probs = msa.probs(sample_id, snv_id);
   auto gt_g10 = snv.sample_lh + sample_id * 10;
@@ -395,23 +421,38 @@ void set_g10_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
 
   /* G10 field: all 10 genotype likelihoods are defined */
   int gl_underflow = 1;
+  int n_read = 0;
+  int empty = bcf_int32_missing;
   for (unsigned int k = 0; k < 10; ++k)
   {
-      auto gl = gt_g10[k];
-      auto s = vcf_to_rax_map[k];
+    auto gl = gt_g10[k];
+    auto s = vcf_to_rax_map[k];
 
-      if (gl > 0.)
-      {
-        snv.error("[" + msa.label(sample_id) +
-                  "] G10 field contains a positive value: " + to_string(gl));
-      }
+    if (gl > 0.)
+    {
+      snv.error("[" + msa.label(sample_id) +
+                "] G10 field contains a positive value: " + to_string(gl));
+    }
 
+    if (bcf_float_is_vector_end(gl))
+      break;
+
+    n_read++;
+
+    if (bcf_float_is_missing(gl))
+    {
+      site_probs[s] = 0.;
+    }
+    else
+    {
       site_probs[s] = isfinite(gl) ? EXP10(gl) : 0.;
       gl_underflow &= (gl < _RAXML_VCF_MINGL);
+      empty = 0;
+    }
   }
 
   /* if *all* genotype likelihoods are below threshold, convert this SNV to gap */
-  if (gl_underflow)
+  if (gl_underflow && !empty)
   {
 #ifdef _RAXML_VCF_DEBUG
     printf("taxon: %s, SNV: %llu, GL: ", msa.label(sample_id).c_str(), snv_id);
@@ -423,11 +464,13 @@ void set_g10_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
     snv.lh_underflow++;
     for (size_t k = 0; k < 10; ++k)
       site_probs[k] = 1.;
-    msa[sample_id][snv_id] = '-';
+    msa[sample_id][snv_id] = gap_char;
   }
+
+  return empty ? empty : n_read;
 }
 
-void set_gl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
+int set_gl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
 {
   unsigned int k;
   auto site_probs = msa.probs(sample_id, snv_id);
@@ -443,10 +486,18 @@ void set_gl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
   printf("\n");
 #endif
 
+  int empty = bcf_int32_missing;
+  int n_read = 0;
   for (k = 0; k < snv.pl_per_sample; ++k)
   {
     auto gl = gt_gl[k];
-    if (gl != bcf_float_missing && isfinite(gl))
+
+    if (bcf_float_is_vector_end(gl))
+      break;
+
+    n_read++;
+
+    if (!bcf_float_is_missing(gl) && isfinite(gl))
     {
       if (gl > 0.)
       {
@@ -454,14 +505,19 @@ void set_gl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
                   "] GL field contains a positive value: " + to_string(gl));
       }
       else
+      {
         site_probs[snv.pl_d10_map[k]] = EXP10(gl);
+        empty = 0;
+      }
     }
     else
       site_probs[snv.pl_d10_map[k]] = 0.;
   }
+
+  return empty ? empty : n_read;
 }
 
-void set_pl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
+int set_pl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
 {
   unsigned int k;
   auto site_probs = msa.probs(sample_id, snv_id);
@@ -480,7 +536,7 @@ void set_pl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
   int min_pl = INT_MAX;
   for (k = 0; k < snv.pl_per_sample; ++k)
   {
-    if (gt_pl[k] != bcf_int32_missing)
+    if (gt_pl[k] != bcf_int32_missing && gt_pl[k] != bcf_int32_vector_end)
       min_pl = std::min(min_pl, gt_pl[k]);
   }
 
@@ -490,14 +546,28 @@ void set_pl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
               "] PL field contains a negative value: " + to_string(min_pl));
   }
 
+  int empty = bcf_int32_missing;
+  int n_read = 0;
   for (k = 0; k < snv.pl_per_sample; ++k)
   {
     auto pl = gt_pl[k];
-    site_probs[snv.pl_d10_map[k]] = pl == bcf_int32_missing ? 0 : EXP10(-0.1 * pl);
+
+    if (pl == bcf_int32_vector_end)
+      break;
+
+    n_read++;
+
+    if (pl != bcf_int32_missing)
+    {
+      site_probs[snv.pl_d10_map[k]] = EXP10(-0.1 * pl);
+      empty = 0;
+    }
   }
+
+  return empty ? empty : n_read;
 }
 
-void set_fpl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
+int set_fpl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
 {
   auto site_probs = msa.probs(sample_id, snv_id);
   auto gt_fpl = snv.sample_plh + sample_id * 4;
@@ -505,22 +575,41 @@ void set_fpl_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id)
   for (unsigned int k = 0; k < 10; ++k)
     site_probs[k] = 0.;
 
-  int pl_ref = std::min(gt_fpl[0], gt_fpl[1]);
-  double p_ref = EXP10(-0.1 * pl_ref);
-  double p_het = EXP10(-0.1 * gt_fpl[2]);
-  double p_alt = EXP10(-0.1 * gt_fpl[3]);
+  int empty = bcf_int32_missing;
+  int min_pl = INT_MAX;
+  int n_read = 0;
+  for (unsigned int k = 0; k < 4; ++k)
+  {
+    auto fpl = gt_fpl[k];
 
-  int min_pl = std::min({pl_ref, gt_fpl[2], gt_fpl[3]});
+    if (fpl == bcf_int32_vector_end)
+      break;
 
-  if (min_pl < 0.)
+    n_read++;
+
+    if (fpl != bcf_int32_missing)
+    {
+      min_pl = std::min(min_pl, fpl);
+      empty = 0;
+    }
+  }
+
+  if (min_pl < 0)
   {
     snv.error("[" + msa.label(sample_id) +
-              "] FPL field contains negative value: " + to_string(min_pl));
+              "] FPL field contains a negative value: " + to_string(min_pl));
   }
+
+  int pl_ref = std::min(gt_fpl[0], gt_fpl[1]);
+  double p_ref = (pl_ref == bcf_int32_missing) ? 0. : EXP10(-0.1 * pl_ref);
+  double p_het = (gt_fpl[2] == bcf_int32_missing) ? 0. : EXP10(-0.1 * gt_fpl[2]);
+  double p_alt = (gt_fpl[3] == bcf_int32_missing) ? 0. : EXP10(-0.1 * gt_fpl[3]);
 
   site_probs[snv.pl_d10_map[0]] = p_ref;
   site_probs[snv.pl_d10_map[1]] = p_het;
   site_probs[snv.pl_d10_map[2]] = p_alt;
+
+  return empty ? empty : n_read;
 }
 
 void set_sample_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id,
@@ -535,54 +624,96 @@ void set_sample_probs(MSA& msa, SNVRecord& snv, size_t snv_id, size_t sample_id,
 
   const int al1 = bcf_gt_allele(gt_ptr[0]);
   const int al2 = haploid ? al1 : bcf_gt_allele(gt_ptr[1]);
+  const bool gt_phased = haploid ? false : bcf_gt_is_phased(gt_ptr[1]);
 
-//  printf("sample_id: %d, haploid: %d, al1: %d, al2: %d \n", sample_id, haploid, al1, al2);
+#ifdef _RAXML_VCF_DEBUG
+  printf("sample_id: %d, haploid: %d, al1: %d, al2: %d \n", sample_id, haploid, al1, al2);
+#endif
 
-  bool gt_phased = haploid ? false : bcf_gt_is_phased(gt_ptr[1]);
+  if (al1 >= (int) snv.al_count || al2 >= (int) snv.al_count)
+  {
+    snv.error("[" + msa.label(sample_id) + "] GT field contains invalid value: "
+                  + to_string(al1) + (gt_phased ? "|" : "/") + to_string(al2));
+  }
 
   /* VCF genotype likelihood fields do not support phasing now, but this might change later */
   bool pr_phased = (lh_mode == VCFLikelihoodMode::none);
   bool phased = msa_phased && gt_phased && pr_phased;
 
-  auto gt1 = CORAX_STATE_CTZ(snv.al_states[al1]);
-  auto gt2 = CORAX_STATE_CTZ(snv.al_states[al2]);
+  auto a1 = snv.al_states[al1];
+  auto a2 = snv.al_states[al2];
+
+  /* all ambiguous alleles are converted to gaps / missing data */
+  bool is_gap = (CORAX_STATE_POPCNT(a1) > 1) || (CORAX_STATE_POPCNT(a2) > 1);
 
   char c = gap_char;
   auto site_probs = msa.probs(sample_id, snv_id);
 
-  if (al1 >= 0 && al2 >= 0)
+  bool confident_call = false;
+  bool missing_call = false;
+  if (al1 >= 0 && al2 >= 0 && !is_gap)
   {
+    assert(CORAX_STATE_POPCNT(a1) == 1 && CORAX_STATE_POPCNT(a2) == 1);
+
+    auto gt1 = CORAX_STATE_CTZ(a1);
+    auto gt2 = CORAX_STATE_CTZ(a2);
+
     c = phased ? gt16_to_char[gt1][gt2] : gt10_to_char[gt1][gt2];
 
+    string lh_field_name = vcf_lh_field[(int) lh_mode];
+
+    int n_read = 0;
+    int n_expected = 0;
     switch (lh_mode)
     {
       case VCFLikelihoodMode::g10:
       case VCFLikelihoodMode::g10n:
-        set_g10_probs(msa, snv, snv_id, sample_id);
+        n_expected = 10;
+        n_read = set_g10_probs(msa, snv, snv_id, sample_id);
         break;
       case VCFLikelihoodMode::pl:
-        set_pl_probs(msa, snv, snv_id, sample_id);
+        n_expected = (int) snv.pl_per_sample;
+        n_read = set_pl_probs(msa, snv, snv_id, sample_id);
         break;
       case VCFLikelihoodMode::gl:
-        set_gl_probs(msa, snv, snv_id, sample_id);
+        n_expected = (int) snv.pl_per_sample;
+        n_read = set_gl_probs(msa, snv, snv_id, sample_id);
         break;
       case VCFLikelihoodMode::fpl:
-        set_fpl_probs(msa, snv, snv_id, sample_id);
+        n_expected = 4;
+        n_read = set_fpl_probs(msa, snv, snv_id, sample_id);
         break;
       case VCFLikelihoodMode::none:
-      {
-        // no uncertainty specified, called genotype gets likelihood 1.0
-        corax_state_t ml_state = phased ? corax_map_gt16[(int) c] : corax_map_gt10[(int) c];
-        corax_state_t state = 1;
-        for (unsigned int k = 0; k < msa_states; ++k, state <<= 1)
-          site_probs[k] = (state & ml_state) ? 1.0 : 0.0;
-      }
+        confident_call = true;
         break;
       case VCFLikelihoodMode::autodetect:
         assert(0);
     }
+
+    if (n_read == bcf_int32_missing)
+    {
+      /* assume empty likelihood field (.) = confident call */
+      confident_call = true;
+    }
+    else if (n_read < n_expected)
+    {
+      snv.error("[sample " + msa.label(sample_id) + "] " +
+                "Too few values in " +  lh_field_name +  " field: " +
+                to_string(n_read) + " (expected: "  + to_string(n_expected) + ")");
+    }
   }
   else
+    missing_call = true;
+
+  if (confident_call)
+  {
+    // no uncertainty specified, called genotype gets likelihood 1.0
+    corax_state_t ml_state = phased ? corax_map_gt16[(int) c] : corax_map_gt10[(int) c];
+    corax_state_t state = 1;
+    for (unsigned int k = 0; k < msa_states; ++k, state <<= 1)
+      site_probs[k] = (state & ml_state) ? 1.0 : 0.0;
+  }
+  else if (missing_call)
   {
     /* gap / missing data */
     for (size_t k = 0; k < msa_states; ++k)
@@ -642,6 +773,9 @@ VCFStream& operator>>(VCFStream& stream, MSA& msa)
 
   bcf_hdr_t * hdr = bcf_hdr_read(fp);
   bcf1_t * rec    = bcf_init1();
+
+  if (!hdr)
+    throw runtime_error("Invalid VCF header (see error messages above)!");
 
   /* autodetect genotype likelihood fields */
   auto lh_mode = stream.gt_likelihood_mode() == VCFLikelihoodMode::autodetect ?
